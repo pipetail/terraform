@@ -137,7 +137,7 @@ resource "aws_lambda_function" "this" {
   description   = "Forward AWS events, maintenance alerts, and budget notifications to Slack"
   role          = aws_iam_role.lambda.arn
   handler       = "index.handler"
-  runtime       = "nodejs22.x"
+  runtime       = "nodejs26.x"
   architectures = ["arm64"]
   timeout       = var.timeout
 

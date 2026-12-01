@@ -111,6 +111,11 @@ run "deploys_the_pinned_release_package" {
   }
 
   assert {
+    condition     = aws_lambda_function.this.runtime == "nodejs26.x" && aws_lambda_function.this.architectures == tolist(["arm64"])
+    error_message = "The function must run on nodejs26.x on arm64, the runtime the release package is built and tested on."
+  }
+
+  assert {
     condition     = null_resource.lambda_package.triggers.version == "1.2.3"
     error_message = "The download must be keyed on lambda_version so a bump fetches the new package."
   }
