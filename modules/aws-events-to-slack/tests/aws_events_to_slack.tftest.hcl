@@ -116,6 +116,11 @@ run "deploys_the_pinned_release_package" {
   }
 
   assert {
+    condition     = aws_lambda_function.this.runtime == "nodejs24.x"
+    error_message = "The function must run on nodejs24.x: Lambda deprecates nodejs22.x on 2027-05-30 and blocks function updates on it from 2027-08-31."
+  }
+
+  assert {
     condition     = aws_lambda_function.this.environment[0].variables.SLACK_WEBHOOK_URL == "https://example.com/webhook" && aws_lambda_function.this.environment[0].variables.SLACK_BOT_TOKEN == "example-bot-token"
     error_message = "The Slack credentials must come from the secret's WEBHOOK_URL and SLACK_BOT_TOKEN keys."
   }
