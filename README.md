@@ -9,7 +9,7 @@ Pin a module by its release tag. Modules carry `terraform test` suites under `te
 | Module | What it creates | Latest | Example |
 |---|---|---|---|
 | [`aws-bootstrap`](modules/aws-bootstrap) | S3 state bucket with access logging, optional DynamoDB lock table | `aws-bootstrap-v1.0.2` | [06](examples/06-minimal-aws-terraform-bootstrap) |
-| [`aws-events-to-slack`](modules/aws-events-to-slack) | Lambda that forwards AWS Health, maintenance, budget and security events to Slack | `aws-events-to-slack-v1.11.2` | [05](examples/05-aws-complete) |
+| [`aws-events-to-slack`](modules/aws-events-to-slack) | Lambda that forwards AWS Health, maintenance, budget and security events to Slack | `aws-events-to-slack-v1.12.0` | [05](examples/05-aws-complete) |
 | [`certificate`](modules/certificate) | ACM certificate with DNS validation, plus a us-east-1 copy for CloudFront | `certificate-v1.0.2` | [05](examples/05-aws-complete) |
 | [`cloudtrail`](modules/cloudtrail) | Multi-region CloudTrail to an encrypted S3 bucket and CloudWatch Logs | `cloudtrail-v1.0.3` | [08](examples/08-aws-audit-logging) |
 | [`cluster-autoscaler`](modules/cluster-autoscaler) | Cluster Autoscaler Helm release with an IRSA role | `cluster-autoscaler-v2.0.1` | none yet |
