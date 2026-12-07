@@ -1,4 +1,4 @@
-import { AWS_REGIONS } from "../config.mjs";
+import { AWS_REGIONS, ELASTICACHE_UPDATE_URGENT_DAYS } from "../config.mjs";
 import { postToSlack, logSlackForward, severityFromColor } from "../slack.mjs";
 import * as rdsMaintenance from "../checks/rds-maintenance.mjs";
 import * as elasticacheUpdates from "../checks/elasticache-updates.mjs";
@@ -12,9 +12,20 @@ import * as amiCleanup from "../checks/ami-cleanup.mjs";
 
 const isUrgentEol = (f) => f.severity === "urgent" || f.severity === "expired";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const isUrgentElastiCacheUpdate = (f) =>
+  Boolean(f.ServiceUpdateRecommendedApplyByDate) &&
+  new Date(f.ServiceUpdateRecommendedApplyByDate).getTime() - Date.now() <= ELASTICACHE_UPDATE_URGENT_DAYS * DAY_MS;
+
 const checks = [
   { name: "RDS maintenance", module: rdsMaintenance, regional: true },
-  { name: "ElastiCache updates", module: elasticacheUpdates, regional: true },
+  {
+    name: "ElastiCache updates",
+    module: elasticacheUpdates,
+    regional: true,
+    frequency: "weekly",
+    dailyIf: isUrgentElastiCacheUpdate,
+  },
   { name: "Engine EOL", module: engineEol, regional: true, frequency: "weekly", dailyIf: isUrgentEol },
   { name: "ACM certificates", module: acmCertificates, regional: true },
   { name: "EKS EOL", module: eksEol, regional: true, frequency: "weekly", dailyIf: isUrgentEol },
