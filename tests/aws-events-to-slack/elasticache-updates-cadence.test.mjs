@@ -157,6 +157,23 @@ describe("ElastiCache updates cadence", () => {
     assert.ok(!text.includes("undated-cache"));
   });
 
+  it("posts a failed region's error on a weekday", async () => {
+    updateActions = [LATER];
+    const original = globalThis.__fakeAwsSend;
+    globalThis.__fakeAwsSend = async () => {
+      throw new Error("simulated regional outage");
+    };
+    try {
+      await runOn(TUESDAY);
+    } finally {
+      globalThis.__fakeAwsSend = original;
+    }
+
+    const reports = elasticacheReports();
+    assert.equal(reports.length, 1);
+    assert.ok(reports[0].blocks[0].text.text.includes("check failed: simulated regional outage"));
+  });
+
   it("posts every pending update on Monday", async () => {
     updateActions = [LATER, SOON, OVERDUE, UNDATED];
     await runOn(MONDAY);

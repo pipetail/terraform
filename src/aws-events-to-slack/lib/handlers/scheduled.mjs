@@ -14,8 +14,9 @@ const isUrgentEol = (f) => f.severity === "urgent" || f.severity === "expired";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const isUrgentElastiCacheUpdate = (f) =>
-  Boolean(f.ServiceUpdateRecommendedApplyByDate) &&
-  new Date(f.ServiceUpdateRecommendedApplyByDate).getTime() - Date.now() <= ELASTICACHE_UPDATE_URGENT_DAYS * DAY_MS;
+  f.checkError ||
+  (Boolean(f.ServiceUpdateRecommendedApplyByDate) &&
+    new Date(f.ServiceUpdateRecommendedApplyByDate).getTime() - Date.now() <= ELASTICACHE_UPDATE_URGENT_DAYS * DAY_MS);
 
 const checks = [
   { name: "RDS maintenance", module: rdsMaintenance, regional: true },
