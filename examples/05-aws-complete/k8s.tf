@@ -12,7 +12,7 @@ resource "helm_release" "traefik" {
 
   repository = "https://traefik.github.io/charts"
   chart      = "traefik"
-  version    = "43.1.0"
+  version    = "43.2.0"
 
   wait   = true
   atomic = true
