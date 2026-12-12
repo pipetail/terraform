@@ -1,4 +1,3 @@
-import { handleScheduledCheck } from "./lib/handlers/scheduled.mjs";
 import { handleSnsEvent } from "./lib/handlers/sns.mjs";
 import { handleHealthEvent } from "./lib/handlers/health.mjs";
 import { handleCloudTrailEvent } from "./lib/handlers/cloudtrail.mjs";
@@ -8,6 +7,8 @@ export const handler = async (event) => {
 
   try {
     if (event.source === "aws.events" || event["detail-type"] === "Scheduled Event") {
+      // The checks pull in the AWS SDK clients; load them only for the daily run, not for every alert.
+      const { handleScheduledCheck } = await import("./lib/handlers/scheduled.mjs");
       return await handleScheduledCheck();
     }
 
