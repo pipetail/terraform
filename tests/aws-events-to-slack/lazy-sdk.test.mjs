@@ -124,19 +124,14 @@ const CLOUDTRAIL_EVENT = {
 };
 
 describe("AWS SDK loading", () => {
-  // Runs first: once the scheduled handler is loaded, its clients stay in the module cache.
-  it("forwards alarms, Health and CloudTrail events without loading any SDK client", async () => {
+  it("loads the SDK clients only for the scheduled checks", async () => {
     for (const event of [ALARM_EVENT, HEALTH_EVENT, CLOUDTRAIL_EVENT]) {
       await handler(event);
     }
-
     assert.equal(posted, 3);
     assert.deepEqual([...loadedSdk], []);
-  });
 
-  it("loads the SDK clients for the scheduled checks", async () => {
     await handler({ source: "aws.events", "detail-type": "Scheduled Event" });
-
     assert.deepEqual([...loadedSdk].sort(), Object.keys(SDK_EXPORTS).sort());
   });
 });
