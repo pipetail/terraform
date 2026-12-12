@@ -513,19 +513,19 @@ describe("budget and anomaly notifications", () => {
 
   // Shape of the text AWS Budgets publishes for a forecast alert: it has no actual amount.
   const FORECASTED_TEXT = [
-    "AWS Budget Notification December 12, 2026",
+    "AWS Budget Notification September 25, 2026",
     "AWS Account 123456789012",
     "",
     "Dear AWS Customer,",
     "",
-    "You requested that we alert you when the FORECASTED Cost associated with your example-monthly budget is greater than $100.00 for the current month. The FORECASTED Cost associated with this budget is $120.02. You can find additional details below and by accessing the AWS Budgets dashboard [1].",
+    "You requested that we alert you when the FORECASTED Cost associated with your example-monthly budget is greater than $100.00 for the current month. The FORECASTED Cost associated with this budget is $125.40. You can find additional details below and by accessing the AWS Budgets dashboard [1].",
     "",
     "Budget Name: example-monthly",
     "Budget Type: Cost",
     "Budgeted Amount: $100.00",
     "Alert Type: FORECASTED",
     "Alert Threshold: > $100.00",
-    "FORECASTED Amount: $120.02",
+    "FORECASTED Amount: $125.40",
     "",
     "[1] https://console.aws.amazon.com/costmanagement/home#/budgets",
     "",
@@ -539,8 +539,8 @@ describe("budget and anomaly notifications", () => {
     describeBudget = () => ({
       Budget: {
         CalculatedSpend: {
-          ActualSpend: { Amount: "40.81", Unit: "USD" },
-          ForecastedSpend: { Amount: "119.50", Unit: "USD" },
+          ActualSpend: { Amount: "42.10", Unit: "USD" },
+          ForecastedSpend: { Amount: "124.00", Unit: "USD" },
         },
       },
     });
@@ -555,14 +555,14 @@ describe("budget and anomaly notifications", () => {
       "*Type:* COST",
       "*Alert type:* FORECASTED",
       "*Limit:* 100.00 USD",
-      "*Actual:* 40.81 USD",
-      "*Forecasted:* 120.02 USD",
+      "*Actual:* 42.10 USD",
+      "*Forecasted:* 125.40 USD",
       "*Threshold:* 100.00 USD",
     ]);
     assert.equal(message.attachments[0].color, "#ECB22E");
     assert.equal(
       forward.body,
-      "Budget example-monthly (COST, FORECASTED alert): actual 40.81 USD, forecasted 120.02 USD, limit 100.00 USD, threshold 100.00 USD"
+      "Budget example-monthly (COST, FORECASTED alert): actual 42.10 USD, forecasted 125.40 USD, limit 100.00 USD, threshold 100.00 USD"
     );
     assert.deepEqual(budgetRequests, [{ AccountId: "123456789012", BudgetName: "example-monthly" }]);
   });
@@ -582,7 +582,7 @@ describe("budget and anomaly notifications", () => {
     assert.deepEqual(budgetSection(message).slice(4, 6), ["*Actual:* 85.50 USD", "*Forecasted:* 95.10 USD"]);
   });
 
-  it("posts the forecast when the budget lookup stalls", async () => {
+  it("posts the forecast when the budget lookup stalls", { timeout: 5000 }, async () => {
     let lookupStarted;
     const started = new Promise((resolve) => {
       lookupStarted = resolve;
@@ -604,7 +604,7 @@ describe("budget and anomaly notifications", () => {
       mock.timers.tick(BUDGET_LOOKUP_TIMEOUT_MS);
       const { message } = await sent;
 
-      assert.deepEqual(budgetSection(message).slice(5, 7), ["*Actual:* N/A", "*Forecasted:* 120.02 USD"]);
+      assert.deepEqual(budgetSection(message).slice(5, 7), ["*Actual:* N/A", "*Forecasted:* 125.40 USD"]);
     } finally {
       mock.timers.reset();
       console.error.mock.restore();
@@ -627,7 +627,7 @@ describe("budget and anomaly notifications", () => {
         "*Alert type:* FORECASTED",
         "*Limit:* 100.00 USD",
         "*Actual:* N/A",
-        "*Forecasted:* 120.02 USD",
+        "*Forecasted:* 125.40 USD",
       ]);
       assert.equal(errors.length, 1);
     } finally {
