@@ -114,6 +114,13 @@ resource "aws_iam_role_policy" "lambda" {
           "ec2:DescribeInstances",
         ]
         Resource = "*"
+      },
+      {
+        # Budget notifications carry either the actual or the forecasted spend; the Lambda reads the other one.
+        Sid      = "ReadBudgets"
+        Effect   = "Allow"
+        Action   = ["budgets:ViewBudget"]
+        Resource = "arn:aws:budgets::${data.aws_caller_identity.current.account_id}:budget/*"
       }
     ]
   })

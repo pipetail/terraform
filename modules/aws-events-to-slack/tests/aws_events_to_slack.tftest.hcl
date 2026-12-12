@@ -147,9 +147,22 @@ run "lambda_role_is_read_only_outside_its_log_group" {
   assert {
     condition = alltrue([
       for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Resource == "${aws_cloudwatch_log_group.lambda.arn}:*"
-      if s.Resource != "*"
+      if s.Resource != "*" && s.Sid != "ReadBudgets"
     ])
     error_message = "Log writes must be scoped to the function's own log group."
+  }
+
+  assert {
+    condition = [
+      for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s
+      if s.Sid == "ReadBudgets"
+      ] == [{
+        Sid      = "ReadBudgets"
+        Effect   = "Allow"
+        Action   = ["budgets:ViewBudget"]
+        Resource = "arn:aws:budgets::123456789012:budget/*"
+    }]
+    error_message = "The function may only view the budgets of its own account."
   }
 
   assert {

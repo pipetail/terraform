@@ -1,3 +1,4 @@
+import { BudgetsClient, DescribeBudgetCommand } from "@aws-sdk/client-budgets";
 import { AWS_ACCOUNT_NAME, THRESHOLDS_URL } from "../config.mjs";
 import { postToSlack, logSlackForward, severityFromColor, truncate, SLACK_TEXT_LIMIT } from "../slack.mjs";
 
@@ -86,6 +87,10 @@ export async function handleSnsEvent(event) {
     return { statusCode: 200, body: "OK" };
   }
 
+  if (isBudgetAlert(snsMessage, snsSubject)) {
+    snsMessage = await withCurrentSpend(snsMessage);
+  }
+
   const message = formatBudgetMessage(snsMessage, snsSubject, rawText);
   await postToSlack(message);
   logSlackForward({
@@ -109,18 +114,13 @@ function rdsLogBody(rdsEvent) {
 }
 
 function budgetLogBody(data, subject, rawText) {
-  if (subject?.includes("Budget") || data.budgetName) {
+  if (isBudgetAlert(data, subject)) {
     const budgetName = data.budgetName || "Unknown Budget";
     const limit = data.budgetLimit?.amount
       ? `${data.budgetLimit.amount} ${data.budgetLimit.unit}`
       : "N/A";
-    const actual = data.actualAmount?.amount
-      ? `${parseFloat(data.actualAmount.amount).toFixed(2)} ${data.actualAmount.unit}`
-      : "N/A";
-    const threshold = data.thresholdAmount?.amount
-      ? `${parseFloat(data.thresholdAmount.amount).toFixed(2)} ${data.thresholdAmount.unit}`
-      : "N/A";
-    return `Budget ${budgetName} (${data.budgetType || "COST"}): actual ${actual}, limit ${limit}, threshold ${threshold}`;
+    const alertType = data.alertType ? `, ${data.alertType} alert` : "";
+    return `Budget ${budgetName} (${data.budgetType || "COST"}${alertType}): actual ${formatSpend(data.actualAmount)}, forecasted ${formatSpend(data.forecastedAmount)}, limit ${limit}, threshold ${formatSpend(data.thresholdAmount)}`;
   }
 
   if (data.anomalyId || subject?.includes("Anomaly")) {
@@ -165,6 +165,42 @@ function snsCategory(topicArn = "") {
   return "cost";
 }
 
+function isBudgetAlert(data, subject) {
+  return Boolean(subject?.includes("Budget") || data.budgetName);
+}
+
+function formatSpend(spend) {
+  return spend?.amount ? `${parseFloat(spend.amount).toFixed(2)} ${spend.unit}` : "N/A";
+}
+
+const budgetsClient = new BudgetsClient({ region: "us-east-1" });
+
+// An ACTUAL notification carries no forecast and a FORECASTED one no actual
+// spend, so the missing amount comes from the budget itself.
+async function withCurrentSpend(data) {
+  const accountId = data.accountId || process.env.AWS_ACCOUNT_ID;
+  if (!data.budgetName || !accountId || (data.actualAmount && data.forecastedAmount)) return data;
+
+  try {
+    const { Budget } = await budgetsClient.send(
+      new DescribeBudgetCommand({ AccountId: accountId, BudgetName: data.budgetName })
+    );
+    const spend = Budget?.CalculatedSpend;
+    return {
+      ...data,
+      actualAmount: data.actualAmount ?? spendAmount(spend?.ActualSpend),
+      forecastedAmount: data.forecastedAmount ?? spendAmount(spend?.ForecastedSpend),
+    };
+  } catch (error) {
+    console.error("Could not read the budget's current spend:", error);
+    return data;
+  }
+}
+
+function spendAmount(spend) {
+  return spend?.Amount ? { amount: spend.Amount, unit: spend.Unit } : undefined;
+}
+
 function parseBudgetText(text) {
   const get = (pattern) => {
     const m = text.match(pattern);
@@ -174,22 +210,26 @@ function parseBudgetText(text) {
   const accountId = get(/AWS Account (\d+)/);
   const budgetName = get(/Budget Name:\s*(.+)/);
   const budgetType = get(/Budget Type:\s*(.+)/);
+  const alertType = get(/Alert Type:\s*(.+)/);
   const limitStr = get(/Budgeted Amount:\s*\$?([\d,.]+)/);
   const actualStr = get(/ACTUAL Amount:\s*\$?([\d,.]+)/);
+  const forecastedStr = get(/FORECASTED Amount:\s*\$?([\d,.]+)/);
   const thresholdStr = get(/Alert Threshold:\s*>\s*\$?([\d,.]+)/);
 
   return {
     accountId,
     budgetName,
     budgetType: budgetType?.toUpperCase(),
+    alertType: alertType?.toUpperCase(),
     budgetLimit: limitStr ? { amount: limitStr.replace(/,/g, ""), unit: "USD" } : undefined,
     actualAmount: actualStr ? { amount: actualStr.replace(/,/g, ""), unit: "USD" } : undefined,
+    forecastedAmount: forecastedStr ? { amount: forecastedStr.replace(/,/g, ""), unit: "USD" } : undefined,
     thresholdAmount: thresholdStr ? { amount: thresholdStr.replace(/,/g, ""), unit: "USD" } : undefined,
   };
 }
 
 function formatBudgetMessage(data, subject, rawText) {
-  if (subject?.includes("Budget") || data.budgetName) {
+  if (isBudgetAlert(data, subject)) {
     return formatBudgetAlert(data);
   }
 
@@ -244,12 +284,16 @@ function formatBudgetMessage(data, subject, rawText) {
 function getBudgetColor(data) {
   const actualAmount = parseFloat(data.actualAmount?.amount);
   const limitAmount = parseFloat(data.budgetLimit?.amount);
+  const forecastedAmount = parseFloat(data.forecastedAmount?.amount);
   const thresholdAmount = parseFloat(data.thresholdAmount?.amount);
 
   if (!isNaN(actualAmount) && !isNaN(limitAmount) && actualAmount >= limitAmount) {
     return "#E01E5A";
   }
   if (!isNaN(actualAmount) && !isNaN(thresholdAmount) && actualAmount >= thresholdAmount) {
+    return "#ECB22E";
+  }
+  if (data.alertType === "FORECASTED" && !isNaN(forecastedAmount) && !isNaN(thresholdAmount) && forecastedAmount >= thresholdAmount) {
     return "#ECB22E";
   }
   return "#2EB67D";
@@ -260,15 +304,6 @@ function formatBudgetAlert(data) {
   const budgetType = data.budgetType || "COST";
   const limit = data.budgetLimit?.amount
     ? `${data.budgetLimit.amount} ${data.budgetLimit.unit}`
-    : "N/A";
-  const actual = data.actualAmount?.amount
-    ? `${parseFloat(data.actualAmount.amount).toFixed(2)} ${data.actualAmount.unit}`
-    : "N/A";
-  const forecasted = data.forecastedAmount?.amount
-    ? `${parseFloat(data.forecastedAmount.amount).toFixed(2)} ${data.forecastedAmount.unit}`
-    : "N/A";
-  const threshold = data.thresholdAmount?.amount
-    ? `${parseFloat(data.thresholdAmount.amount).toFixed(2)} ${data.thresholdAmount.unit}`
     : "N/A";
   const accountId = data.accountId || process.env.AWS_ACCOUNT_ID || "Unknown";
   const accountDisplay = AWS_ACCOUNT_NAME ? `${AWS_ACCOUNT_NAME} (${accountId})` : accountId;
@@ -290,10 +325,11 @@ function formatBudgetAlert(data) {
           `*Account:* ${accountDisplay}`,
           `*Budget:* ${budgetName}`,
           `*Type:* ${budgetType}`,
+          ...(data.alertType ? [`*Alert type:* ${data.alertType}`] : []),
           `*Limit:* ${limit}`,
-          `*Actual:* ${actual}`,
-          `*Forecasted:* ${forecasted}`,
-          `*Threshold:* ${threshold}`,
+          `*Actual:* ${formatSpend(data.actualAmount)}`,
+          `*Forecasted:* ${formatSpend(data.forecastedAmount)}`,
+          `*Threshold:* ${formatSpend(data.thresholdAmount)}`,
         ].join("\n"),
       },
     },

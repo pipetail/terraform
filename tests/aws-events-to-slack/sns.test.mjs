@@ -2,6 +2,21 @@ import { after, before, beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import https from "node:https";
+import { registerHooks } from "node:module";
+
+// The Lambda runtime provides the AWS SDK, so it is not installed here. The
+// Budgets client resolves to a stub whose send() calls __fakeDescribeBudget.
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === "@aws-sdk/client-budgets") {
+      const source =
+        "export class BudgetsClient { send(command) { return globalThis.__fakeDescribeBudget(command.input); } }\n" +
+        "export class DescribeBudgetCommand { constructor(input) { this.input = input; } }";
+      return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
+    }
+    return nextResolve(specifier, context);
+  },
+});
 
 // config.mjs reads the environment once at import time, so it has to be set
 // before the handler module is loaded.
@@ -21,6 +36,13 @@ const THRESHOLDS_CONTEXT = {
 
 let posted;
 let forwards;
+let budgetRequests;
+let describeBudget;
+
+globalThis.__fakeDescribeBudget = async (input) => {
+  budgetRequests.push(input);
+  return describeBudget(input);
+};
 
 before(() => {
   mock.method(https, "request", (options, callback) => {
@@ -52,6 +74,10 @@ after(() => mock.restoreAll());
 beforeEach(() => {
   posted = [];
   forwards = [];
+  budgetRequests = [];
+  describeBudget = () => {
+    throw new Error("unexpected DescribeBudget call");
+  };
 });
 
 function snsEvent(message, { subject = null, topicArn = TOPIC_ARN } = {}) {
@@ -409,7 +435,15 @@ describe("unrecognised SNS messages", () => {
 });
 
 describe("budget and anomaly notifications", () => {
-  it("formats a plain-text budget notification unchanged", async () => {
+  it("adds the current forecast to an ACTUAL budget notification", async () => {
+    describeBudget = () => ({
+      Budget: {
+        CalculatedSpend: {
+          ActualSpend: { Amount: "86.00", Unit: "USD" },
+          ForecastedSpend: { Amount: "95.10", Unit: "USD" },
+        },
+      },
+    });
     const text = [
       "AWS Budget Notification September 25, 2026",
       "AWS Account 123456789012",
@@ -450,9 +484,10 @@ describe("budget and anomaly notifications", () => {
                   "*Account:* example-account (123456789012)",
                   "*Budget:* example-monthly",
                   "*Type:* COST",
+                  "*Alert type:* ACTUAL",
                   "*Limit:* 100.00 USD",
                   "*Actual:* 85.50 USD",
-                  "*Forecasted:* N/A",
+                  "*Forecasted:* 95.10 USD",
                   "*Threshold:* 80.00 USD",
                 ].join("\n"),
               },
@@ -466,8 +501,89 @@ describe("budget and anomaly notifications", () => {
     assert.equal(forward.severity, "medium");
     assert.equal(
       forward.body,
-      "Budget example-monthly (COST): actual 85.50 USD, limit 100.00 USD, threshold 80.00 USD"
+      "Budget example-monthly (COST, ACTUAL alert): actual 85.50 USD, forecasted 95.10 USD, limit 100.00 USD, threshold 80.00 USD"
     );
+    assert.deepEqual(budgetRequests, [{ AccountId: "123456789012", BudgetName: "example-monthly" }]);
+  });
+
+  // Shape of the text AWS Budgets publishes for a forecast alert: it has no actual amount.
+  const FORECASTED_TEXT = [
+    "AWS Budget Notification December 12, 2026",
+    "AWS Account 123456789012",
+    "",
+    "Dear AWS Customer,",
+    "",
+    "You requested that we alert you when the FORECASTED Cost associated with your example-monthly budget is greater than $100.00 for the current month. The FORECASTED Cost associated with this budget is $120.02. You can find additional details below and by accessing the AWS Budgets dashboard [1].",
+    "",
+    "Budget Name: example-monthly",
+    "Budget Type: Cost",
+    "Budgeted Amount: $100.00",
+    "Alert Type: FORECASTED",
+    "Alert Threshold: > $100.00",
+    "FORECASTED Amount: $120.02",
+    "",
+    "[1] https://console.aws.amazon.com/costmanagement/home#/budgets",
+    "",
+  ].join("\n");
+
+  function budgetSection(message) {
+    return message.attachments[0].blocks[1].text.text.split("\n");
+  }
+
+  it("shows the forecast and the current actual spend of a FORECASTED budget notification", async () => {
+    describeBudget = () => ({
+      Budget: {
+        CalculatedSpend: {
+          ActualSpend: { Amount: "40.81", Unit: "USD" },
+          ForecastedSpend: { Amount: "119.50", Unit: "USD" },
+        },
+      },
+    });
+
+    const { message, forward } = await send(FORECASTED_TEXT, {
+      subject: "AWS Budgets: example-monthly has exceeded your alert threshold",
+    });
+
+    assert.deepEqual(budgetSection(message), [
+      "*Account:* example-account (123456789012)",
+      "*Budget:* example-monthly",
+      "*Type:* COST",
+      "*Alert type:* FORECASTED",
+      "*Limit:* 100.00 USD",
+      "*Actual:* 40.81 USD",
+      "*Forecasted:* 120.02 USD",
+      "*Threshold:* 100.00 USD",
+    ]);
+    assert.equal(message.attachments[0].color, "#ECB22E");
+    assert.equal(
+      forward.body,
+      "Budget example-monthly (COST, FORECASTED alert): actual 40.81 USD, forecasted 120.02 USD, limit 100.00 USD, threshold 100.00 USD"
+    );
+    assert.deepEqual(budgetRequests, [{ AccountId: "123456789012", BudgetName: "example-monthly" }]);
+  });
+
+  it("still posts the forecast when the budget cannot be read", async () => {
+    describeBudget = () => {
+      throw new Error("AccessDeniedException");
+    };
+    const errors = [];
+    mock.method(console, "error", (...args) => errors.push(args));
+
+    try {
+      const { message } = await send(FORECASTED_TEXT, {
+        subject: "AWS Budgets: example-monthly has exceeded your alert threshold",
+      });
+
+      assert.deepEqual(budgetSection(message).slice(3, 7), [
+        "*Alert type:* FORECASTED",
+        "*Limit:* 100.00 USD",
+        "*Actual:* N/A",
+        "*Forecasted:* 120.02 USD",
+      ]);
+      assert.equal(errors.length, 1);
+    } finally {
+      console.error.mock.restore();
+    }
   });
 
   it("formats a cost anomaly notification unchanged", async () => {
