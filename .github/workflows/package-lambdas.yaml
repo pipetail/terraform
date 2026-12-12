@@ -10,6 +10,7 @@ on:
       - 'src/*/**'
       - 'scripts/package-lambdas.sh'
       - 'tests/aws-events-to-slack/**'
+      - '.github/workflows/package-lambdas.yaml'
 
 jobs:
   package:
@@ -19,9 +20,8 @@ jobs:
       - name: Checkout PR branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.head_ref }}
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
