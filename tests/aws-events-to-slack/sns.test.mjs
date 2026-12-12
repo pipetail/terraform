@@ -10,7 +10,7 @@ registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === "@aws-sdk/client-budgets") {
       const source =
-        "export class BudgetsClient { send(command) { return globalThis.__fakeDescribeBudget(command.input); } }\n" +
+        "export class BudgetsClient { send(command, options) { return globalThis.__fakeDescribeBudget(command.input, options); } }\n" +
         "export class DescribeBudgetCommand { constructor(input) { this.input = input; } }";
       return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
     }
@@ -26,7 +26,7 @@ process.env.THRESHOLDS_URL = "https://example.com/thresholds";
 delete process.env.SLACK_BOT_TOKEN;
 delete process.env.SLACK_CHANNEL;
 
-const { handleSnsEvent } = await import("../../src/aws-events-to-slack/lib/handlers/sns.mjs");
+const { handleSnsEvent, BUDGET_LOOKUP_TIMEOUT_MS } = await import("../../src/aws-events-to-slack/lib/handlers/sns.mjs");
 
 const TOPIC_ARN = "arn:aws:sns:eu-west-1:123456789012:example-topic";
 const THRESHOLDS_CONTEXT = {
@@ -39,9 +39,15 @@ let forwards;
 let budgetRequests;
 let describeBudget;
 
-globalThis.__fakeDescribeBudget = async (input) => {
+// The handler catches lookup errors, so a test that expects no lookup checks
+// budgetRequests in send() instead of relying on this throwing.
+function noBudgetLookup() {
+  throw new Error("unexpected DescribeBudget call");
+}
+
+globalThis.__fakeDescribeBudget = async (input, options) => {
   budgetRequests.push(input);
-  return describeBudget(input);
+  return describeBudget(input, options);
 };
 
 before(() => {
@@ -75,9 +81,7 @@ beforeEach(() => {
   posted = [];
   forwards = [];
   budgetRequests = [];
-  describeBudget = () => {
-    throw new Error("unexpected DescribeBudget call");
-  };
+  describeBudget = noBudgetLookup;
 });
 
 function snsEvent(message, { subject = null, topicArn = TOPIC_ARN } = {}) {
@@ -101,6 +105,7 @@ async function send(message, options) {
   assert.deepEqual(result, { statusCode: 200, body: "OK" });
   assert.equal(posted.length, 1);
   assert.equal(forwards.length, 1);
+  if (describeBudget === noBudgetLookup) assert.deepEqual(budgetRequests, []);
   return { message: posted[0], forward: forwards[0] };
 }
 
@@ -560,6 +565,50 @@ describe("budget and anomaly notifications", () => {
       "Budget example-monthly (COST, FORECASTED alert): actual 40.81 USD, forecasted 120.02 USD, limit 100.00 USD, threshold 100.00 USD"
     );
     assert.deepEqual(budgetRequests, [{ AccountId: "123456789012", BudgetName: "example-monthly" }]);
+  });
+
+  it("does not look up a budget notification that carries both amounts", async () => {
+    const { message } = await send(
+      {
+        accountId: "123456789012",
+        budgetName: "example-monthly",
+        budgetLimit: { amount: "100", unit: "USD" },
+        actualAmount: { amount: "85.5", unit: "USD" },
+        forecastedAmount: { amount: "95.1", unit: "USD" },
+      },
+      { subject: "AWS Budgets: example-monthly has exceeded your alert threshold" }
+    );
+
+    assert.deepEqual(budgetSection(message).slice(4, 6), ["*Actual:* 85.50 USD", "*Forecasted:* 95.10 USD"]);
+  });
+
+  it("posts the forecast when the budget lookup stalls", async () => {
+    let lookupStarted;
+    const started = new Promise((resolve) => {
+      lookupStarted = resolve;
+    });
+    describeBudget = (input, { abortSignal }) =>
+      new Promise((resolve, reject) => {
+        abortSignal.addEventListener("abort", () => reject(abortSignal.reason));
+        lookupStarted();
+      });
+    mock.method(console, "error", () => {});
+    mock.timers.enable({ apis: ["setTimeout"] });
+
+    try {
+      const sent = send(FORECASTED_TEXT, {
+        subject: "AWS Budgets: example-monthly has exceeded your alert threshold",
+      });
+      await started;
+      assert.equal(posted.length, 0);
+      mock.timers.tick(BUDGET_LOOKUP_TIMEOUT_MS);
+      const { message } = await sent;
+
+      assert.deepEqual(budgetSection(message).slice(5, 7), ["*Actual:* N/A", "*Forecasted:* 120.02 USD"]);
+    } finally {
+      mock.timers.reset();
+      console.error.mock.restore();
+    }
   });
 
   it("still posts the forecast when the budget cannot be read", async () => {

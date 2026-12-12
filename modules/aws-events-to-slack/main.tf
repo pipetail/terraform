@@ -82,7 +82,7 @@ resource "aws_iam_role_policy" "lambda" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Sid    = "Logs"
         Effect = "Allow"
@@ -114,7 +114,8 @@ resource "aws_iam_role_policy" "lambda" {
           "ec2:DescribeInstances",
         ]
         Resource = "*"
-      },
+      }
+      ], local.create_global ? [
       {
         # Budget notifications carry either the actual or the forecasted spend; the Lambda reads the other one.
         Sid      = "ReadBudgets"
@@ -122,7 +123,7 @@ resource "aws_iam_role_policy" "lambda" {
         Action   = ["budgets:ViewBudget"]
         Resource = "arn:aws:budgets::${data.aws_caller_identity.current.account_id}:budget/*"
       }
-    ]
+    ] : [])
   })
 }
 

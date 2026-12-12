@@ -239,6 +239,11 @@ run "secondary_region_instance_skips_global_resources" {
     condition     = jsondecode(aws_cloudwatch_event_rule.health_events.event_pattern) == { source = ["aws.health"], detail = { eventTypeCategory = ["issue", "scheduledChange"] } }
     error_message = "An empty health_detail_types must drop the detail-type condition and categories must filter eventTypeCategory."
   }
+
+  assert {
+    condition     = length([for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s if s.Sid == "ReadBudgets"]) == 0
+    error_message = "Without the budgets topic the function must not be granted budget reads."
+  }
 }
 
 run "optional_sources_and_name_overrides" {

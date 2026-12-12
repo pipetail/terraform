@@ -174,6 +174,8 @@ function formatSpend(spend) {
 }
 
 const budgetsClient = new BudgetsClient({ region: "us-east-1" });
+// The lookup is optional, so a stalled Budgets API must not hold the alert past the Lambda timeout.
+export const BUDGET_LOOKUP_TIMEOUT_MS = 10000;
 
 // An ACTUAL notification carries no forecast and a FORECASTED one no actual
 // spend, so the missing amount comes from the budget itself.
@@ -181,9 +183,12 @@ async function withCurrentSpend(data) {
   const accountId = data.accountId || process.env.AWS_ACCOUNT_ID;
   if (!data.budgetName || !accountId || (data.actualAmount && data.forecastedAmount)) return data;
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), BUDGET_LOOKUP_TIMEOUT_MS);
   try {
     const { Budget } = await budgetsClient.send(
-      new DescribeBudgetCommand({ AccountId: accountId, BudgetName: data.budgetName })
+      new DescribeBudgetCommand({ AccountId: accountId, BudgetName: data.budgetName }),
+      { abortSignal: controller.signal }
     );
     const spend = Budget?.CalculatedSpend;
     return {
@@ -194,6 +199,8 @@ async function withCurrentSpend(data) {
   } catch (error) {
     console.error("Could not read the budget's current spend:", error);
     return data;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
