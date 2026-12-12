@@ -2,6 +2,21 @@ import { after, before, beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import https from "node:https";
+import { registerHooks } from "node:module";
+
+// The Lambda runtime provides the AWS SDK, so it is not installed here. The
+// budget lookup gets a budget without calculated spend, which leaves the card as sent.
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === "@aws-sdk/client-budgets") {
+      const source =
+        "export class BudgetsClient { send() { return Promise.resolve({ Budget: {} }); } }\n" +
+        "export class DescribeBudgetCommand { constructor(input) { this.input = input; } }";
+      return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
+    }
+    return nextResolve(specifier, context);
+  },
+});
 
 // config.mjs reads the environment once at import time, so it has to be set
 // before the handler modules are loaded. sns.test.mjs covers the webhook
