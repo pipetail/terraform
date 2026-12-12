@@ -1,4 +1,3 @@
-import { BudgetsClient, DescribeBudgetCommand } from "@aws-sdk/client-budgets";
 import { AWS_ACCOUNT_NAME, THRESHOLDS_URL } from "../config.mjs";
 import { postToSlack, logSlackForward, severityFromColor, truncate, SLACK_TEXT_LIMIT } from "../slack.mjs";
 
@@ -173,7 +172,7 @@ function formatSpend(spend) {
   return spend?.amount ? `${parseFloat(spend.amount).toFixed(2)} ${spend.unit}` : "N/A";
 }
 
-const budgetsClient = new BudgetsClient({ region: "us-east-1" });
+let budgetsClient;
 // The lookup is optional, so a stalled Budgets API must not hold the alert past the Lambda timeout.
 export const BUDGET_LOOKUP_TIMEOUT_MS = 10000;
 
@@ -186,6 +185,9 @@ async function withCurrentSpend(data) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), BUDGET_LOOKUP_TIMEOUT_MS);
   try {
+    // Loaded on first use so other SNS messages do not pay for the SDK client.
+    const { BudgetsClient, DescribeBudgetCommand } = await import("@aws-sdk/client-budgets");
+    budgetsClient ??= new BudgetsClient({ region: "us-east-1" });
     const { Budget } = await budgetsClient.send(
       new DescribeBudgetCommand({ AccountId: accountId, BudgetName: data.budgetName }),
       { abortSignal: controller.signal }
