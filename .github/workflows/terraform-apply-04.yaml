@@ -47,7 +47,10 @@ jobs:
           path: examples/04-aws-wireguard-vpn
           auto_approve: ${{ github.event.inputs.auto_approve || 'false' }}
 
-      - name: Terraform destroy
-        uses: dflook/terraform-destroy@6da7270dfefea4c042664e00ad2a5d2d2a82334f # v3
+      - name: Remove the VPN host
+        uses: dflook/terraform-apply@c2d5b9ce3fefcaefa4bbd484691457ad7842b4a3 # v3
         with:
           path: examples/04-aws-wireguard-vpn
+          variables: |
+            vpn_enabled = false
+          auto_approve: true
