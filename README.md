@@ -48,7 +48,7 @@ Each example is its own Terraform root with its own state. PRs get a `terraform 
 | [01-minimal-aws-cloudformation-bootstrap](examples/01-minimal-aws-cloudformation-bootstrap) | State backend created with CloudFormation. Legacy: prefer 06. | weekly apply |
 | [02-minimal-gcp-tf-bootstrap](examples/02-minimal-gcp-tf-bootstrap) | GCP state bucket and the project services it needs | weekly apply |
 | [03-aws-github-actions-oidc](examples/03-aws-github-actions-oidc) | CI role for GitHub Actions without static keys | weekly apply |
-| [04-aws-wireguard-vpn](examples/04-aws-wireguard-vpn) | VPN host from a Packer AMI built in CI | weekly apply |
+| [04-aws-wireguard-vpn](examples/04-aws-wireguard-vpn) | VPN host from a Packer AMI built in CI | weekly apply, then destroy |
 | [05-aws-complete](examples/05-aws-complete) | A full account: EKS, Aurora, ElastiCache, ALB, CloudTrail, flow logs, budgets | plan on every PR |
 | [06-minimal-aws-terraform-bootstrap](examples/06-minimal-aws-terraform-bootstrap) | State backend created with Terraform and the `aws-bootstrap` module | weekly apply, then destroy |
 | [07-aws-eks](examples/07-aws-eks) | The smallest EKS cluster the `eks` module creates: a VPC, a KMS key and one arm64 Bottlerocket node group | weekly apply, node check, then destroy |

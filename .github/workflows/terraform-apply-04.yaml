@@ -46,3 +46,8 @@ jobs:
         with:
           path: examples/04-aws-wireguard-vpn
           auto_approve: ${{ github.event.inputs.auto_approve || 'false' }}
+
+      - name: Terraform destroy
+        uses: dflook/terraform-destroy@6da7270dfefea4c042664e00ad2a5d2d2a82334f # v3
+        with:
+          path: examples/04-aws-wireguard-vpn
