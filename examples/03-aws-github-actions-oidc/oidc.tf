@@ -24,8 +24,8 @@ module "github_oidc_custom_policy" {
 
   # A read-only role for terraform plan on pull requests: ReadOnlyAccess plus
   # the state bucket, where it may write only lock files.
-  enable_plan_role           = true
-  terraform_state_bucket_arn = "arn:aws:s3:::pipetail-examples-terraform-state"
+  enable_plan_role            = true
+  terraform_state_bucket_arns = ["arn:aws:s3:::pipetail-examples-terraform-state"]
 
   # we don't use managed_policy_arns here to specify a custom policy
 }

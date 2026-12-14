@@ -52,16 +52,16 @@ variable "plan_allowed_subjects" {
   default     = null
 }
 
-variable "terraform_state_bucket_arn" {
-  type        = string
-  description = "ARN of the S3 bucket holding the Terraform state. The plan role gets read access to it and may write only `*.tflock` lock files."
-  default     = null
+variable "terraform_state_bucket_arns" {
+  type        = list(string)
+  description = "ARNs of the S3 buckets holding the Terraform state. The plan role gets read access to them and may write only `*.tflock` lock files."
+  default     = []
 }
 
-variable "terraform_lock_table_arn" {
-  type        = string
-  description = "ARN of the DynamoDB state lock table, when the backend locks with one. The plan role may take and release locks in it."
-  default     = null
+variable "terraform_lock_table_arns" {
+  type        = list(string)
+  description = "ARNs of the DynamoDB state lock tables, when the backend locks with one. The plan role may take and release locks in them."
+  default     = []
 }
 
 variable "plan_secret_arns" {
@@ -72,6 +72,6 @@ variable "plan_secret_arns" {
 
 variable "plan_kms_key_arns" {
   type        = list(string)
-  description = "KMS key ARNs the plan role may decrypt with, e.g. the state bucket's key or the key of a secret in `plan_secret_arns`."
+  description = "KMS key ARNs the plan role may decrypt and generate data keys with (an SSE-KMS state bucket needs both to write a lock file), e.g. the state bucket's key or the key of a secret in `plan_secret_arns`."
   default     = []
 }

@@ -144,11 +144,11 @@ run "plan_role_reads_state_and_named_secrets_only" {
   command = apply
 
   variables {
-    enable_plan_role           = true
-    terraform_state_bucket_arn = "arn:aws:s3:::example-terraform-state"
-    terraform_lock_table_arn   = "arn:aws:dynamodb:eu-west-1:123456789012:table/example-terraform-lock"
-    plan_secret_arns           = ["arn:aws:secretsmanager:eu-west-1:123456789012:secret:example-AbCdEf"]
-    plan_kms_key_arns          = ["arn:aws:kms:eu-west-1:123456789012:key/00000000-0000-0000-0000-000000000000"]
+    enable_plan_role            = true
+    terraform_state_bucket_arns = ["arn:aws:s3:::example-terraform-state"]
+    terraform_lock_table_arns   = ["arn:aws:dynamodb:eu-west-1:123456789012:table/example-terraform-lock"]
+    plan_secret_arns            = ["arn:aws:secretsmanager:eu-west-1:123456789012:secret:example-AbCdEf"]
+    plan_kms_key_arns           = ["arn:aws:kms:eu-west-1:123456789012:key/00000000-0000-0000-0000-000000000000"]
   }
 
   assert {
@@ -160,7 +160,7 @@ run "plan_role_reads_state_and_named_secrets_only" {
       StateLockFile   = ["arn:aws:s3:::example-terraform-state/*.tflock"]
       StateLockTable  = ["arn:aws:dynamodb:eu-west-1:123456789012:table/example-terraform-lock"]
       PlanSecrets     = ["arn:aws:secretsmanager:eu-west-1:123456789012:secret:example-AbCdEf"]
-      PlanKmsDecrypt  = ["arn:aws:kms:eu-west-1:123456789012:key/00000000-0000-0000-0000-000000000000"]
+      PlanKms         = ["arn:aws:kms:eu-west-1:123456789012:key/00000000-0000-0000-0000-000000000000"]
     }
     error_message = "The plan policy must scope each grant to the state bucket, lock table, named secrets and keys."
   }

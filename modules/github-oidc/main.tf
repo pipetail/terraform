@@ -20,18 +20,18 @@ locals {
   oidc_provider_arn = var.create_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : data.aws_iam_openid_connect_provider.github[0].arn
 
   plan_state_statements = concat(
-    var.terraform_state_bucket_arn == null ? [] : [
+    length(var.terraform_state_bucket_arns) == 0 ? [] : [
       {
         Sid      = "StateBucketList"
         Effect   = "Allow"
         Action   = ["s3:ListBucket"]
-        Resource = [var.terraform_state_bucket_arn]
+        Resource = var.terraform_state_bucket_arns
       },
       {
         Sid      = "StateRead"
         Effect   = "Allow"
         Action   = ["s3:GetObject"]
-        Resource = ["${var.terraform_state_bucket_arn}/*"]
+        Resource = [for arn in var.terraform_state_bucket_arns : "${arn}/*"]
       },
       {
         // The S3 backend's native lock (use_lockfile) writes and deletes a
@@ -39,15 +39,15 @@ locals {
         Sid      = "StateLockFile"
         Effect   = "Allow"
         Action   = ["s3:PutObject", "s3:DeleteObject"]
-        Resource = ["${var.terraform_state_bucket_arn}/*.tflock"]
+        Resource = [for arn in var.terraform_state_bucket_arns : "${arn}/*.tflock"]
       },
     ],
-    var.terraform_lock_table_arn == null ? [] : [
+    length(var.terraform_lock_table_arns) == 0 ? [] : [
       {
         Sid      = "StateLockTable"
         Effect   = "Allow"
         Action   = ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"]
-        Resource = [var.terraform_lock_table_arn]
+        Resource = var.terraform_lock_table_arns
       },
     ],
     length(var.plan_secret_arns) == 0 ? [] : [
@@ -60,9 +60,9 @@ locals {
     ],
     length(var.plan_kms_key_arns) == 0 ? [] : [
       {
-        Sid      = "PlanKmsDecrypt"
+        Sid      = "PlanKms"
         Effect   = "Allow"
-        Action   = ["kms:Decrypt"]
+        Action   = ["kms:Decrypt", "kms:GenerateDataKey"]
         Resource = var.plan_kms_key_arns
       },
     ],

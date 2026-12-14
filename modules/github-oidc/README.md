@@ -17,7 +17,7 @@ is `false`, in which case it looks up the existing one, so a second instance in 
 requests and the default branch (`plan_allowed_subjects` overrides that list). It gets
 `ReadOnlyAccess` and, from the inputs, read access to the state bucket with write access to
 `*.tflock` lock files only, the DynamoDB lock table, `secretsmanager:GetSecretValue` on the named
-secrets and `kms:Decrypt` on the named keys. Plan workflows assume `plan_role_arn`, so the admin
+secrets and `kms:Decrypt` with `kms:GenerateDataKey` on the named keys. Plan workflows assume `plan_role_arn`, so the admin
 role (`role_arn`) needs no `allowed_subjects` and stays on the default branch.
 
 ## Usage
@@ -34,16 +34,16 @@ With a plan role for pull requests and the admin role on `main` only:
 
 ```hcl
 module "github_oidc" {
-  source = "github.com/pipetail/terraform//modules/github-oidc?ref=github-oidc-v1.1.0"
+  source = "github.com/pipetail/terraform//modules/github-oidc?ref=github-oidc-v1.0.1"
 
   repository_name = "example-org/example-repo"
   default_branch  = "main"
 
   managed_policy_arns = ["arn:aws:iam::aws:policy/AdministratorAccess"]
 
-  enable_plan_role           = true
-  terraform_state_bucket_arn = "arn:aws:s3:::example-terraform-state"
-  plan_secret_arns           = ["arn:aws:secretsmanager:eu-west-1:123456789012:secret:example-AbCdEf"]
+  enable_plan_role            = true
+  terraform_state_bucket_arns = ["arn:aws:s3:::example-terraform-state"]
+  plan_secret_arns            = ["arn:aws:secretsmanager:eu-west-1:123456789012:secret:example-AbCdEf"]
 }
 ```
 
@@ -58,7 +58,7 @@ read-only plan role.
 
 | Name | Version |
 | ---- | ------- |
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.0.0 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.1.0 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 4.0.0, < 7.0.0 |
 | <a name="requirement_tls"></a> [tls](#requirement\_tls) | >= 4.0.0, < 5.0.0 |
 
@@ -96,13 +96,13 @@ No modules.
 | <a name="input_enable_plan_role"></a> [enable\_plan\_role](#input\_enable\_plan\_role) | Create a read-only role for `terraform plan`, trusted by pull requests and the default branch, so the admin role can stay limited to the default branch. | `bool` | `false` | no |
 | <a name="input_managed_policy_arns"></a> [managed\_policy\_arns](#input\_managed\_policy\_arns) | IAM Managed Policy ARNs to be attached to the created IAM Role | `list(any)` | `[]` | no |
 | <a name="input_plan_allowed_subjects"></a> [plan\_allowed\_subjects](#input\_plan\_allowed\_subjects) | Exact OIDC `sub` claims allowed to assume the plan role, matched with StringEquals. Defaults to the repository's pull requests and default branch. | `list(string)` | `null` | no |
-| <a name="input_plan_kms_key_arns"></a> [plan\_kms\_key\_arns](#input\_plan\_kms\_key\_arns) | KMS key ARNs the plan role may decrypt with, e.g. the state bucket's key or the key of a secret in `plan_secret_arns`. | `list(string)` | `[]` | no |
+| <a name="input_plan_kms_key_arns"></a> [plan\_kms\_key\_arns](#input\_plan\_kms\_key\_arns) | KMS key ARNs the plan role may decrypt and generate data keys with (an SSE-KMS state bucket needs both to write a lock file), e.g. the state bucket's key or the key of a secret in `plan_secret_arns`. | `list(string)` | `[]` | no |
 | <a name="input_plan_role_name"></a> [plan\_role\_name](#input\_plan\_role\_name) | Name of the read-only plan IAM Role | `string` | `"github_actions_plan"` | no |
 | <a name="input_plan_secret_arns"></a> [plan\_secret\_arns](#input\_plan\_secret\_arns) | Secrets Manager secret ARNs whose values the plan has to read (ReadOnlyAccess does not include secretsmanager:GetSecretValue). | `list(string)` | `[]` | no |
 | <a name="input_repository_name"></a> [repository\_name](#input\_repository\_name) | Github org and repository name (full path) to be allowed in OIDC | `string` | `""` | no |
 | <a name="input_role_name"></a> [role\_name](#input\_role\_name) | IAM Role name to be created | `string` | `"github_actions"` | no |
-| <a name="input_terraform_lock_table_arn"></a> [terraform\_lock\_table\_arn](#input\_terraform\_lock\_table\_arn) | ARN of the DynamoDB state lock table, when the backend locks with one. The plan role may take and release locks in it. | `string` | `null` | no |
-| <a name="input_terraform_state_bucket_arn"></a> [terraform\_state\_bucket\_arn](#input\_terraform\_state\_bucket\_arn) | ARN of the S3 bucket holding the Terraform state. The plan role gets read access to it and may write only `*.tflock` lock files. | `string` | `null` | no |
+| <a name="input_terraform_lock_table_arns"></a> [terraform\_lock\_table\_arns](#input\_terraform\_lock\_table\_arns) | ARNs of the DynamoDB state lock tables, when the backend locks with one. The plan role may take and release locks in them. | `list(string)` | `[]` | no |
+| <a name="input_terraform_state_bucket_arns"></a> [terraform\_state\_bucket\_arns](#input\_terraform\_state\_bucket\_arns) | ARNs of the S3 buckets holding the Terraform state. The plan role gets read access to them and may write only `*.tflock` lock files. | `list(string)` | `[]` | no |
 
 ## Outputs
 
