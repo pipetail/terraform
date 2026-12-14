@@ -2,7 +2,7 @@ locals {
   dns_zone_suffix = "example.org"
   use_dns         = false
 
-  endpoint = local.use_dns ? "wg.${local.dns_zone_suffix}" : module.wireguard_vpn.public_ip
+  endpoint = local.use_dns ? "wg.${local.dns_zone_suffix}" : try(module.wireguard_vpn[0].public_ip, "")
 
   wireguard_port       = 41194
   wireguard_public_key = var.wireguard_public_key
@@ -45,6 +45,7 @@ resource "aws_iam_instance_profile" "wireguard" {
 # self-hosted wireguard VPN on EC2
 module "wireguard_vpn" {
   source = "../../modules/wireguard-ec2"
+  count  = var.vpn_enabled ? 1 : 0
 
   vpc_id    = module.vpc.vpc_id
   subnet_id = module.vpc.public_subnets[0]

@@ -37,3 +37,9 @@ variable "wireguard_public_key" {
     error_message = "wireguard_public_key must be a 44-character base64 WireGuard public key."
   }
 }
+
+variable "vpn_enabled" {
+  description = "Create the VPN host. The VPC stays either way, because the Packer build launches into its public subnet."
+  type        = bool
+  default     = true
+}
