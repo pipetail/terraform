@@ -46,8 +46,23 @@ locals {
       {
         Sid      = "StateLockTable"
         Effect   = "Allow"
-        Action   = ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"]
+        Action   = ["dynamodb:DescribeTable", "dynamodb:GetItem"]
         Resource = var.terraform_lock_table_arns
+      },
+    ],
+    length(var.terraform_lock_table_arns) == 0 ? [] : [
+      {
+        // The S3 backend keeps state digests (<bucket>/<key>-md5) in the same
+        // table: a plan may write lock items only, never a digest.
+        Sid      = "StateLockWrite"
+        Effect   = "Allow"
+        Action   = ["dynamodb:PutItem", "dynamodb:DeleteItem"]
+        Resource = var.terraform_lock_table_arns
+        Condition = {
+          "ForAllValues:StringNotLike" = {
+            "dynamodb:LeadingKeys" = ["*-md5"]
+          }
+        }
       },
     ],
     length(var.plan_secret_arns) == 0 ? [] : [

@@ -159,6 +159,7 @@ run "plan_role_reads_state_and_named_secrets_only" {
       StateRead       = ["arn:aws:s3:::example-terraform-state/*"]
       StateLockFile   = ["arn:aws:s3:::example-terraform-state/*.tflock"]
       StateLockTable  = ["arn:aws:dynamodb:eu-west-1:123456789012:table/example-terraform-lock"]
+      StateLockWrite  = ["arn:aws:dynamodb:eu-west-1:123456789012:table/example-terraform-lock"]
       PlanSecrets     = ["arn:aws:secretsmanager:eu-west-1:123456789012:secret:example-AbCdEf"]
       PlanKms         = ["arn:aws:kms:eu-west-1:123456789012:key/00000000-0000-0000-0000-000000000000"]
     }
@@ -200,5 +201,31 @@ run "reuses_an_existing_provider" {
       output.oidc_provider_arn == "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com",
     ])
     error_message = "Both roles must trust the existing provider."
+  }
+}
+
+run "plan_role_cannot_write_state_digests" {
+  command = apply
+
+  variables {
+    enable_plan_role          = true
+    terraform_lock_table_arns = ["arn:aws:dynamodb:eu-west-1:123456789012:table/example-terraform-lock"]
+  }
+
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_iam_role_policy.plan[0].policy).Statement :
+      try(s.Condition["ForAllValues:StringNotLike"]["dynamodb:LeadingKeys"], []) == ["*-md5"]
+      if length(setintersection(s.Action, ["dynamodb:PutItem", "dynamodb:DeleteItem"])) > 0
+    ])
+    error_message = "Every statement that lets the plan role write the lock table must exclude the *-md5 state digest items."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_role_policy.plan[0].policy).Statement :
+      contains(s.Action, "dynamodb:PutItem")
+    ])
+    error_message = "The plan role must still be able to take a lock in the lock table."
   }
 }

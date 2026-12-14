@@ -16,9 +16,10 @@ is `false`, in which case it looks up the existing one, so a second instance in 
 `enable_plan_role = true` adds a second, read-only role for `terraform plan`, trusted by pull
 requests and the default branch (`plan_allowed_subjects` overrides that list). It gets
 `ReadOnlyAccess` and, from the inputs, read access to the state bucket with write access to
-`*.tflock` lock files only, the DynamoDB lock table, `secretsmanager:GetSecretValue` on the named
-secrets and `kms:Decrypt` with `kms:GenerateDataKey` on the named keys. Plan workflows assume `plan_role_arn`, so the admin
-role (`role_arn`) needs no `allowed_subjects` and stays on the default branch.
+`*.tflock` lock files only, lock items (never the `-md5` state digests) in the DynamoDB lock
+table, `secretsmanager:GetSecretValue` on the named secrets and `kms:Decrypt` with
+`kms:GenerateDataKey` on the named keys. Plan workflows assume `plan_role_arn`, so the admin role
+(`role_arn`) needs no `allowed_subjects` and stays on the default branch.
 
 ## Usage
 
