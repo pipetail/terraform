@@ -21,3 +21,57 @@ variable "role_name" {
   description = "IAM Role name to be created"
   default     = "github_actions"
 }
+
+variable "default_branch" {
+  type        = string
+  description = "The repository's default branch. The admin role trusts only this branch unless `allowed_subjects` is set, and the plan role trusts it besides pull requests."
+  default     = "master"
+}
+
+variable "create_oidc_provider" {
+  type        = bool
+  description = "Create the GitHub OIDC identity provider. Set to false when the account already has one (an account holds one provider per URL), so this module looks it up instead."
+  default     = true
+}
+
+variable "enable_plan_role" {
+  type        = bool
+  description = "Create a read-only role for `terraform plan`, trusted by pull requests and the default branch, so the admin role can stay limited to the default branch."
+  default     = false
+}
+
+variable "plan_role_name" {
+  type        = string
+  description = "Name of the read-only plan IAM Role"
+  default     = "github_actions_plan"
+}
+
+variable "plan_allowed_subjects" {
+  type        = list(string)
+  description = "Exact OIDC `sub` claims allowed to assume the plan role, matched with StringEquals. Defaults to the repository's pull requests and default branch."
+  default     = null
+}
+
+variable "terraform_state_bucket_arn" {
+  type        = string
+  description = "ARN of the S3 bucket holding the Terraform state. The plan role gets read access to it and may write only `*.tflock` lock files."
+  default     = null
+}
+
+variable "terraform_lock_table_arn" {
+  type        = string
+  description = "ARN of the DynamoDB state lock table, when the backend locks with one. The plan role may take and release locks in it."
+  default     = null
+}
+
+variable "plan_secret_arns" {
+  type        = list(string)
+  description = "Secrets Manager secret ARNs whose values the plan has to read (ReadOnlyAccess does not include secretsmanager:GetSecretValue)."
+  default     = []
+}
+
+variable "plan_kms_key_arns" {
+  type        = list(string)
+  description = "KMS key ARNs the plan role may decrypt with, e.g. the state bucket's key or the key of a secret in `plan_secret_arns`."
+  default     = []
+}
