@@ -15,12 +15,17 @@ module "github_oidc_custom_policy" {
   repository_name = "pipetail/terraform"
 
   # Subjects are matched exactly, so every ref that needs credentials is listed.
-  # pull_request is here because the plan workflows run on PRs; dropping it is
-  # what a dedicated read-only plan role would allow.
+  # pull_request stays here until the plan workflows assume the plan role below;
+  # then this list can go and the role trusts the default branch only.
   allowed_subjects = [
     "repo:pipetail/terraform:ref:refs/heads/master",
     "repo:pipetail/terraform:pull_request",
   ]
+
+  # A read-only role for terraform plan on pull requests: ReadOnlyAccess plus
+  # the state bucket, where it may write only lock files.
+  enable_plan_role            = true
+  terraform_state_bucket_arns = ["arn:aws:s3:::pipetail-examples-terraform-state"]
 
   # we don't use managed_policy_arns here to specify a custom policy
 }

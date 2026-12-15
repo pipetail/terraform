@@ -14,7 +14,7 @@ Pin a module by its release tag. Modules carry `terraform test` suites under `te
 | [`cloudtrail`](modules/cloudtrail) | Multi-region CloudTrail to an encrypted S3 bucket and CloudWatch Logs | `cloudtrail-v1.0.3` | [08](examples/08-aws-audit-logging) |
 | [`cluster-autoscaler`](modules/cluster-autoscaler) | Cluster Autoscaler Helm release with an IRSA role | `cluster-autoscaler-v2.0.1` | none yet |
 | [`eks`](modules/eks) | EKS cluster with Bottlerocket node groups, access entries and KMS secrets encryption | `eks-v1.1.2` | [05](examples/05-aws-complete), [07](examples/07-aws-eks) |
-| [`github-oidc`](modules/github-oidc) | GitHub Actions OIDC provider and a role trusted only by named subjects | `github-oidc-v1.0.1` | [03](examples/03-aws-github-actions-oidc) |
+| [`github-oidc`](modules/github-oidc) | GitHub Actions OIDC provider, a role trusted only by named subjects, and an optional read-only plan role | `github-oidc-v1.0.1` | [03](examples/03-aws-github-actions-oidc) |
 | [`kms`](modules/kms) | Shared KMS key with rotation and scoped grants for CloudWatch Logs and CloudTrail | `kms-v1.0.1` | [08](examples/08-aws-audit-logging) |
 | [`pipetail-cloud-health-ingest`](modules/pipetail-cloud-health-ingest) | EventBridge rule that sends AWS Health events to pipetail.cloud | `pipetail-cloud-health-ingest-v2.0.1` | none |
 | [`pipetail-cloud-role`](modules/pipetail-cloud-role) | Read-only cross-account role for pipetail.cloud, trusted with an external id | `pipetail-cloud-role-v2.8.1` | none |

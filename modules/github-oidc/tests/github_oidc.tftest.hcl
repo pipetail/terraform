@@ -69,9 +69,163 @@ run "keeps_the_pinned_github_thumbprints" {
 
   assert {
     condition = alltrue([
-      contains(aws_iam_openid_connect_provider.github.thumbprint_list, "6938fd4d98bab03faadb97b34396831e3780aea1"),
-      contains(aws_iam_openid_connect_provider.github.thumbprint_list, "1c58a3a8518e8759bf075b76b750d4f2df264fcd"),
+      contains(aws_iam_openid_connect_provider.github[0].thumbprint_list, "6938fd4d98bab03faadb97b34396831e3780aea1"),
+      contains(aws_iam_openid_connect_provider.github[0].thumbprint_list, "1c58a3a8518e8759bf075b76b750d4f2df264fcd"),
     ])
     error_message = "The two GitHub OIDC thumbprints must stay pinned even when the live certificate chain returns nothing."
+  }
+}
+
+run "creates_no_plan_role_by_default" {
+  command = apply
+
+  assert {
+    condition     = length(aws_iam_role.plan) == 0 && output.plan_role_arn == null
+    error_message = "Without enable_plan_role the module must create no plan role, so existing callers see no change."
+  }
+}
+
+run "admin_role_trusts_the_named_default_branch_only" {
+  command = apply
+
+  variables {
+    default_branch   = "main"
+    enable_plan_role = true
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role.github_actions.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == ["repo:example-org/example-repo:ref:refs/heads/main"]
+    error_message = "The admin role must trust only the default branch, also when the plan role exists."
+  }
+}
+
+run "plan_role_trusts_pull_requests_and_the_default_branch" {
+  command = apply
+
+  variables {
+    enable_plan_role = true
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.plan[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == [
+      "repo:example-org/example-repo:pull_request",
+      "repo:example-org/example-repo:ref:refs/heads/master",
+    ]
+    error_message = "The plan role must trust pull requests and the default branch."
+  }
+
+  assert {
+    condition     = keys(jsondecode(aws_iam_role.plan[0].assume_role_policy).Statement[0].Condition) == ["StringEquals"]
+    error_message = "The plan role trust must match subjects with StringEquals only."
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role.plan[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com"
+    error_message = "The plan role trust must require the sts.amazonaws.com audience."
+  }
+
+  assert {
+    condition     = aws_iam_role_policy_attachment.plan_read_only[0].policy_arn == "arn:aws:iam::aws:policy/ReadOnlyAccess"
+    error_message = "The plan role must get ReadOnlyAccess."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy.plan) == 0
+    error_message = "Without state or secret inputs the plan role must get no inline policy."
+  }
+
+  assert {
+    condition     = output.plan_role_arn == aws_iam_role.plan[0].arn
+    error_message = "plan_role_arn must output the plan role's ARN."
+  }
+}
+
+run "plan_role_reads_state_and_named_secrets_only" {
+  command = apply
+
+  variables {
+    enable_plan_role            = true
+    terraform_state_bucket_arns = ["arn:aws:s3:::example-terraform-state"]
+    terraform_lock_table_arns   = ["arn:aws:dynamodb:eu-west-1:123456789012:table/example-terraform-lock"]
+    plan_secret_arns            = ["arn:aws:secretsmanager:eu-west-1:123456789012:secret:example-AbCdEf"]
+    plan_kms_key_arns           = ["arn:aws:kms:eu-west-1:123456789012:key/00000000-0000-0000-0000-000000000000"]
+  }
+
+  assert {
+    condition = {
+      for s in jsondecode(aws_iam_role_policy.plan[0].policy).Statement : s.Sid => s.Resource
+      } == {
+      StateBucketList = ["arn:aws:s3:::example-terraform-state"]
+      StateRead       = ["arn:aws:s3:::example-terraform-state/*"]
+      StateLockFile   = ["arn:aws:s3:::example-terraform-state/*.tflock"]
+      StateLockTable  = ["arn:aws:dynamodb:eu-west-1:123456789012:table/example-terraform-lock"]
+      StateLockWrite  = ["arn:aws:dynamodb:eu-west-1:123456789012:table/example-terraform-lock"]
+      PlanSecrets     = ["arn:aws:secretsmanager:eu-west-1:123456789012:secret:example-AbCdEf"]
+      PlanKms         = ["arn:aws:kms:eu-west-1:123456789012:key/00000000-0000-0000-0000-000000000000"]
+    }
+    error_message = "The plan policy must scope each grant to the state bucket, lock table, named secrets and keys."
+  }
+
+  assert {
+    condition = !contains(flatten([
+      for s in jsondecode(aws_iam_role_policy.plan[0].policy).Statement : s.Action if s.Sid != "StateLockFile"
+    ]), "s3:PutObject")
+    error_message = "The plan role may write only lock files, never the state."
+  }
+}
+
+run "reuses_an_existing_provider" {
+  command = apply
+
+  variables {
+    create_oidc_provider = false
+    enable_plan_role     = true
+  }
+
+  override_data {
+    target = data.aws_iam_openid_connect_provider.github[0]
+    values = {
+      arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+    }
+  }
+
+  assert {
+    condition     = length(aws_iam_openid_connect_provider.github) == 0
+    error_message = "With create_oidc_provider = false the module must not create a provider."
+  }
+
+  assert {
+    condition = alltrue([
+      jsondecode(aws_iam_role.github_actions.assume_role_policy).Statement[0].Principal.Federated == "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com",
+      jsondecode(aws_iam_role.plan[0].assume_role_policy).Statement[0].Principal.Federated == "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com",
+      output.oidc_provider_arn == "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com",
+    ])
+    error_message = "Both roles must trust the existing provider."
+  }
+}
+
+run "plan_role_cannot_write_state_digests" {
+  command = apply
+
+  variables {
+    enable_plan_role          = true
+    terraform_lock_table_arns = ["arn:aws:dynamodb:eu-west-1:123456789012:table/example-terraform-lock"]
+  }
+
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_iam_role_policy.plan[0].policy).Statement :
+      try(s.Condition["ForAllValues:StringNotLike"]["dynamodb:LeadingKeys"], []) == ["*-md5"]
+      if length(setintersection(s.Action, ["dynamodb:PutItem", "dynamodb:DeleteItem"])) > 0
+    ])
+    error_message = "Every statement that lets the plan role write the lock table must exclude the *-md5 state digest items."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_role_policy.plan[0].policy).Statement :
+      contains(s.Action, "dynamodb:PutItem")
+    ])
+    error_message = "The plan role must still be able to take a lock in the lock table."
   }
 }
