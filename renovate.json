@@ -110,6 +110,18 @@
       ],
       "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver-coerced{{/if}}",
       "extractVersionTemplate": "{{#if extractVersion}}{{{extractVersion}}}{{else}}^v?(?<version>.+)${{/if}}"
+    },
+    {
+      "description": "Update the module versions terraform-docs writes into a README, so a module update carries the row the terraform_docs pre-commit hook would rewrite",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)README\\.md$/"
+      ],
+      "matchStrings": [
+        "\\| <a name=\"module_[^\"]+\"></a> \\[[^\\]]+\\]\\(#[^)]+\\) \\| (?<depName>[^\\s|/.]+/[^\\s|/]+/[^\\s|/]+)(?://[^\\s|]+)? \\| (?<currentValue>[~>=<! ]*\\d[^|]*?) \\|"
+      ],
+      "datasourceTemplate": "terraform-module",
+      "versioningTemplate": "hashicorp"
     }
   ]
 }
