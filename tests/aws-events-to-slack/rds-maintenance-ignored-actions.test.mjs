@@ -47,11 +47,10 @@ registerHooks({
 
 // config.mjs reads the environment once at import time, so it has to be set
 // before the check and the handler are loaded.
-process.env.SLACK_WEBHOOK_URL = "https://hooks.slack.example/services/T000/B000/XXXX";
+await import("./secret-stub.mjs");
 process.env.AWS_ACCOUNT_NAME = "example-account";
 process.env.AWS_REGIONS = "eu-west-1";
 process.env.RDS_MAINTENANCE_IGNORED_ACTIONS = "os-upgrade";
-delete process.env.SLACK_BOT_TOKEN;
 delete process.env.SLACK_CHANNEL;
 
 const rdsMaintenance = await import("../../src/aws-events-to-slack/lib/checks/rds-maintenance.mjs");

@@ -22,9 +22,9 @@ the only artifact a consumer needs to track.
 
 ```hcl
 module "aws_events_to_slack" {
-  source = "github.com/pipetail/terraform//modules/aws-events-to-slack?ref=aws-events-to-slack-v1.12.2"
+  source = "github.com/pipetail/terraform//modules/aws-events-to-slack?ref=aws-events-to-slack-v2.0.0"
 
-  lambda_version           = "1.8.2"
+  lambda_version           = "2.0.0"
   account_name             = "my-account"
   regions                  = "eu-west-1"
   slack_channel            = "#aws-health"
@@ -51,6 +51,15 @@ deploy a second, Health-only instance through a `us-east-1` aliased provider wit
 `WEBHOOK_URL` key and, optionally, a `SLACK_BOT_TOKEN` key. The secret is created and owned outside
 this module. When a bot token and `slack_channel` are present the function posts via
 `chat.postMessage`, otherwise it falls back to the incoming webhook.
+
+For v2, create and populate the JSON secret outside Terraform. Pass its full ARN, including
+the six-character suffix, as `slack_webhook_secret_arn`. A secret name no longer works.
+Set `slack_webhook_kms_key_arn` if the secret uses a customer managed key.
+Upgrade the module ref and `lambda_version` together to matching 2.x releases, then rotate the
+webhook and any bot token because older state versions can retain both.
+
+Lambda reads the secret in its owning region and caches it for five minutes.
+After a webhook returns HTTP 403 or 404, the next post fetches the secret again.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -108,7 +117,6 @@ No modules.
 | [aws_sns_topic_subscription.lambda_alerts_email](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic_subscription) | resource |
 | [null_resource.lambda_package](https://registry.terraform.io/providers/hashicorp/null/latest/docs/resources/resource) | resource |
 | [aws_caller_identity.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
-| [aws_secretsmanager_secret_version.slack_webhook](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/secretsmanager_secret_version) | data source |
 | [http_http.lambda_package_hash](https://registry.terraform.io/providers/hashicorp/http/latest/docs/data-sources/http) | data source |
 
 ## Inputs
@@ -132,6 +140,7 @@ No modules.
 | <a name="input_regions"></a> [regions](#input\_regions) | Comma-separated AWS regions for multi-region checks | `string` | n/a | yes |
 | <a name="input_resource_names"></a> [resource\_names](#input\_resource\_names) | Override individual resource names to match an existing deployment. Each unset field falls back to the var.name-prefixed default. | <pre>object({<br/>    daily_check_rule      = optional(string)<br/>    health_rule           = optional(string)<br/>    budgets_topic         = optional(string)<br/>    db_monitoring_topic   = optional(string)<br/>    anomaly_monitor       = optional(string)<br/>    anomaly_subscription  = optional(string)<br/>    cloudtrail_api_rule   = optional(string)<br/>    cloudtrail_login_rule = optional(string)<br/>  })</pre> | `{}` | no |
 | <a name="input_slack_channel"></a> [slack\_channel](#input\_slack\_channel) | Slack channel ID to post notifications to | `string` | n/a | yes |
+| <a name="input_slack_webhook_kms_key_arn"></a> [slack\_webhook\_kms\_key\_arn](#input\_slack\_webhook\_kms\_key\_arn) | Customer managed KMS key ARN for the Slack secret. Leave unset for the default Secrets Manager key. | `string` | `null` | no |
 | <a name="input_slack_webhook_secret_arn"></a> [slack\_webhook\_secret\_arn](#input\_slack\_webhook\_secret\_arn) | ARN of an externally-managed Secrets Manager secret holding the webhook URL and optionally a SLACK\_BOT\_TOKEN key | `string` | n/a | yes |
 | <a name="input_slack_webhook_secret_key"></a> [slack\_webhook\_secret\_key](#input\_slack\_webhook\_secret\_key) | Key inside the Secrets Manager secret holding the webhook URL. Override when the secret rotated the URL under a different key. | `string` | `"WEBHOOK_URL"` | no |
 | <a name="input_thresholds_url"></a> [thresholds\_url](#input\_thresholds\_url) | Optional URL shown in budget alerts pointing to where alert thresholds are configured. When empty, the link is omitted. | `string` | `""` | no |

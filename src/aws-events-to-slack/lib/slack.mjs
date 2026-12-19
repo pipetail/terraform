@@ -1,5 +1,34 @@
 import https from "https";
-import { SLACK_WEBHOOK_URL, SLACK_BOT_TOKEN, SLACK_CHANNEL } from "./config.mjs";
+import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
+import { SLACK_SECRET_ARN, SLACK_WEBHOOK_SECRET_KEY, SLACK_CHANNEL } from "./config.mjs";
+
+const secrets = new SecretsManagerClient({ region: SLACK_SECRET_ARN.split(":")[3] });
+let cached;
+let expiresAt = 0;
+
+async function readCredentials() {
+  const { SecretString } = await secrets.send(new GetSecretValueCommand({ SecretId: SLACK_SECRET_ARN }));
+  try {
+    const fields = JSON.parse(SecretString);
+    if (SLACK_CHANNEL && fields.SLACK_BOT_TOKEN) {
+      return { token: fields.SLACK_BOT_TOKEN };
+    }
+    return { url: new URL(fields[SLACK_WEBHOOK_SECRET_KEY]) };
+  } catch {
+    throw new Error("Invalid Slack secret. Check the webhook field and bot token.");
+  }
+}
+
+function credentials() {
+  if (!cached || Date.now() >= expiresAt) {
+    expiresAt = Date.now() + 300_000;
+    cached = readCredentials().catch((error) => {
+      cached = undefined;
+      throw error;
+    });
+  }
+  return cached;
+}
 
 // Slack rejects the ENTIRE message with invalid_attachments if any single block
 // text exceeds this, so one long field drops the whole notification. AWS Health
@@ -42,7 +71,7 @@ function capMessage(message) {
   };
 }
 
-function postViaBotToken(message) {
+function postViaBotToken(message, token) {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify({ channel: SLACK_CHANNEL, ...message });
 
@@ -53,7 +82,7 @@ function postViaBotToken(message) {
       method: "POST",
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        Authorization: `Bearer ${SLACK_BOT_TOKEN}`,
+        Authorization: `Bearer ${token}`,
         "Content-Length": Buffer.byteLength(body),
       },
     };
@@ -82,10 +111,9 @@ function postViaBotToken(message) {
   });
 }
 
-function postViaWebhook(message) {
+function postViaWebhook(message, url) {
   return new Promise((resolve, reject) => {
     const postData = JSON.stringify(message);
-    const url = new URL(SLACK_WEBHOOK_URL);
 
     const options = {
       hostname: url.hostname,
@@ -106,6 +134,7 @@ function postViaWebhook(message) {
         if (res.statusCode === 200) {
           resolve(body);
         } else {
+          if (res.statusCode === 403 || res.statusCode === 404) cached = undefined;
           reject(new Error(`Slack API error: ${res.statusCode} - ${body}`));
         }
       });
@@ -121,13 +150,11 @@ function postViaWebhook(message) {
 // sets both shows its title twice. Cards put the summary in the attachment's
 // `fallback`, which Slack uses for the notification preview and for clients
 // that cannot render blocks.
-export function postToSlack(message) {
+export async function postToSlack(message) {
   const capped = capMessage(message);
 
-  if (SLACK_BOT_TOKEN && SLACK_CHANNEL) {
-    return postViaBotToken(capped);
-  }
-  return postViaWebhook(capped);
+  const { token, url } = await credentials();
+  return token ? postViaBotToken(capped, token) : postViaWebhook(capped, url);
 }
 
 const COLOR_SEVERITY = { danger: "high", warning: "medium", good: "low" };

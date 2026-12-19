@@ -21,9 +21,8 @@ registerHooks({
 // config.mjs reads the environment once at import time, so it has to be set
 // before the handler modules are loaded. sns.test.mjs covers the webhook
 // transport; this file posts through chat.postMessage.
-process.env.SLACK_BOT_TOKEN = "xoxb-example";
+await import("./secret-stub.mjs");
 process.env.SLACK_CHANNEL = "C0000EXAMPLE";
-delete process.env.SLACK_WEBHOOK_URL;
 process.env.AWS_ACCOUNT_NAME = "example-prod";
 
 const { handleSnsEvent } = await import("../../src/aws-events-to-slack/lib/handlers/sns.mjs");
