@@ -346,3 +346,13 @@ run "decrypts_only_the_slack_secret" {
     error_message = "Decryption must require both the specified key and the secret ARN."
   }
 }
+
+run "rejects_partial_secret_arn" {
+  command = plan
+
+  variables {
+    slack_webhook_secret_arn = "arn:aws:secretsmanager:eu-central-1:123456789012:secret:example"
+  }
+
+  expect_failures = [var.slack_webhook_secret_arn]
+}

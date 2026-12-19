@@ -134,6 +134,7 @@ function postViaWebhook(message, url) {
         if (res.statusCode === 200) {
           resolve(body);
         } else {
+          if (res.statusCode === 403 || res.statusCode === 404) cached = undefined;
           reject(new Error(`Slack API error: ${res.statusCode} - ${body}`));
         }
       });

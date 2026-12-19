@@ -48,8 +48,8 @@ variable "slack_webhook_secret_arn" {
   type        = string
 
   validation {
-    condition     = can(regex("^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]+$", var.slack_webhook_secret_arn))
-    error_message = "Supply the ARN of one Secrets Manager secret."
+    condition     = can(regex("^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]+-[A-Za-z0-9]{6}$", var.slack_webhook_secret_arn))
+    error_message = "Supply the full Secrets Manager ARN including its six-character suffix."
   }
 }
 

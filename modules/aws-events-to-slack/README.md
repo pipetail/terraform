@@ -52,10 +52,14 @@ deploy a second, Health-only instance through a `us-east-1` aliased provider wit
 this module. When a bot token and `slack_channel` are present the function posts via
 `chat.postMessage`, otherwise it falls back to the incoming webhook.
 
-Use a matching Lambda package from version 2.0.0 onward. Lambda reads the secret in its
-owning region and caches it for five minutes. Set `slack_webhook_kms_key_arn` when the
-secret uses a customer managed key. Rotate previously deployed credentials after upgrading
-because earlier state versions can retain them.
+For v2, create and populate the JSON secret outside Terraform. Pass its full ARN, including
+the six-character suffix, as `slack_webhook_secret_arn`. A secret name no longer works.
+Set `slack_webhook_kms_key_arn` if the secret uses a customer managed key.
+Upgrade the module ref and `lambda_version` together to 2.0.0 or later, then rotate the
+webhook and any bot token because older state versions can retain both.
+
+Lambda reads the secret in its owning region and caches it for five minutes.
+After a webhook returns HTTP 403 or 404, the next post fetches the secret again.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements

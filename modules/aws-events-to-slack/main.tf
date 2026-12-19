@@ -153,7 +153,7 @@ resource "aws_lambda_function" "this" {
   #checkov:skip=CKV_AWS_116:DLQ not required; failures alarm via CloudWatch and SNS
   #checkov:skip=CKV_AWS_117:VPC access not required; the function only calls public AWS APIs
   #checkov:skip=CKV_AWS_50:X-Ray tracing not required for this notification utility function
-  #checkov:skip=CKV_AWS_173:Lambda uses default encryption for metadata and reads credentials directly from Secrets Manager.
+  #checkov:skip=CKV_AWS_173:Default encryption protects the secret reference. Credential values stay in Secrets Manager.
   #checkov:skip=CKV_AWS_272:Code signing not required for this internal utility function
   function_name = local.name
   description   = "Forward AWS events, maintenance alerts, and budget notifications to Slack"
