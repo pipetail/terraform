@@ -46,6 +46,22 @@ variable "slack_channel" {
 variable "slack_webhook_secret_arn" {
   description = "ARN of an externally-managed Secrets Manager secret holding the webhook URL and optionally a SLACK_BOT_TOKEN key"
   type        = string
+
+  validation {
+    condition     = can(regex("^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]+$", var.slack_webhook_secret_arn))
+    error_message = "Supply the ARN of one Secrets Manager secret."
+  }
+}
+
+variable "slack_webhook_kms_key_arn" {
+  description = "Customer managed KMS key ARN for the Slack secret. Leave unset for the default Secrets Manager key."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.slack_webhook_kms_key_arn == null || can(regex("^arn:aws[a-z-]*:kms:[a-z0-9-]+:[0-9]{12}:key/[a-zA-Z0-9-]+$", var.slack_webhook_kms_key_arn))
+    error_message = "Supply the ARN of one KMS key."
+  }
 }
 
 variable "slack_webhook_secret_key" {

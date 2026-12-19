@@ -37,10 +37,6 @@ locals {
   ]
 }
 
-data "aws_secretsmanager_secret_version" "slack_webhook" {
-  secret_id = var.slack_webhook_secret_arn
-}
-
 # Fetch the published Lambda package from the GitHub release, keyed on version so
 # it is re-downloaded only when var.lambda_version changes.
 resource "null_resource" "lambda_package" {
@@ -84,6 +80,12 @@ resource "aws_iam_role_policy" "lambda" {
     Version = "2012-10-17"
     Statement = concat([
       {
+        Sid      = "ReadSlackSecret"
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = var.slack_webhook_secret_arn
+      },
+      {
         Sid    = "Logs"
         Effect = "Allow"
         Action = [
@@ -115,6 +117,18 @@ resource "aws_iam_role_policy" "lambda" {
         ]
         Resource = "*"
       }
+      ], var.slack_webhook_kms_key_arn == null ? [] : [
+      {
+        Sid      = "DecryptSlackSecret"
+        Effect   = "Allow"
+        Action   = ["kms:Decrypt"]
+        Resource = var.slack_webhook_kms_key_arn
+        Condition = {
+          StringEquals = {
+            "kms:EncryptionContext:SecretARN" = var.slack_webhook_secret_arn
+          }
+        }
+      }
       ], local.create_global ? [
       {
         # Budget notifications carry either the actual or the forecasted spend; the Lambda reads the other one.
@@ -139,7 +153,7 @@ resource "aws_lambda_function" "this" {
   #checkov:skip=CKV_AWS_116:DLQ not required; failures alarm via CloudWatch and SNS
   #checkov:skip=CKV_AWS_117:VPC access not required; the function only calls public AWS APIs
   #checkov:skip=CKV_AWS_50:X-Ray tracing not required for this notification utility function
-  #checkov:skip=CKV_AWS_173:Environment variables contain no secrets beyond a Slack token sourced from Secrets Manager
+  #checkov:skip=CKV_AWS_173:Default Lambda encryption covers nonsecret settings. Secrets Manager holds both Slack credentials.
   #checkov:skip=CKV_AWS_272:Code signing not required for this internal utility function
   function_name = local.name
   description   = "Forward AWS events, maintenance alerts, and budget notifications to Slack"
@@ -154,8 +168,8 @@ resource "aws_lambda_function" "this" {
 
   environment {
     variables = {
-      SLACK_WEBHOOK_URL               = jsondecode(data.aws_secretsmanager_secret_version.slack_webhook.secret_string)[var.slack_webhook_secret_key]
-      SLACK_BOT_TOKEN                 = try(jsondecode(data.aws_secretsmanager_secret_version.slack_webhook.secret_string)["SLACK_BOT_TOKEN"], "")
+      SLACK_SECRET_ARN                = var.slack_webhook_secret_arn
+      SLACK_WEBHOOK_SECRET_KEY        = var.slack_webhook_secret_key
       SLACK_CHANNEL                   = var.slack_channel
       AWS_ACCOUNT_NAME                = var.account_name
       AWS_ACCOUNT_ID                  = data.aws_caller_identity.current.account_id
@@ -179,6 +193,7 @@ resource "aws_lambda_function" "this" {
   }
 
   depends_on = [
+    aws_iam_role_policy.lambda,
     null_resource.lambda_package,
     aws_cloudwatch_log_group.lambda,
   ]

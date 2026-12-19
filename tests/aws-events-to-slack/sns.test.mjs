@@ -20,10 +20,9 @@ registerHooks({
 
 // config.mjs reads the environment once at import time, so it has to be set
 // before the handler module is loaded.
-process.env.SLACK_WEBHOOK_URL = "https://hooks.slack.example/services/T000/B000/XXXX";
+await import("./secret-stub.mjs");
 process.env.AWS_ACCOUNT_NAME = "example-account";
 process.env.THRESHOLDS_URL = "https://example.com/thresholds";
-delete process.env.SLACK_BOT_TOKEN;
 delete process.env.SLACK_CHANNEL;
 
 const { handleSnsEvent, BUDGET_LOOKUP_TIMEOUT_MS } = await import("../../src/aws-events-to-slack/lib/handlers/sns.mjs");

@@ -49,9 +49,8 @@ registerHooks({
   },
 });
 
-process.env.SLACK_WEBHOOK_URL = "https://hooks.slack.example/services/T000/B000/XXXX";
+const secret = await import("./secret-stub.mjs");
 process.env.AWS_ACCOUNT_NAME = "example-account";
-delete process.env.SLACK_BOT_TOKEN;
 delete process.env.SLACK_CHANNEL;
 
 const { handler } = await import("../../src/aws-events-to-slack/index.mjs");
@@ -124,11 +123,16 @@ const CLOUDTRAIL_EVENT = {
 };
 
 describe("AWS SDK loading", () => {
-  it("loads the SDK clients only for the scheduled checks", async () => {
+  it("caches Slack credentials and loads check clients only on schedule", async () => {
     for (const event of [ALARM_EVENT, HEALTH_EVENT, CLOUDTRAIL_EVENT]) {
       await handler(event);
     }
     assert.equal(posted, 3);
+    assert.equal(secret.reads, 1);
+    const now = Date.now();
+    mock.method(Date, "now", () => now + 300_001);
+    await handler(ALARM_EVENT);
+    assert.equal(secret.reads, 2);
     assert.deepEqual([...loadedSdk], []);
 
     await handler({ source: "aws.events", "detail-type": "Scheduled Event" });

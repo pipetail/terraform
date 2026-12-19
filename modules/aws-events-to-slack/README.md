@@ -22,9 +22,9 @@ the only artifact a consumer needs to track.
 
 ```hcl
 module "aws_events_to_slack" {
-  source = "github.com/pipetail/terraform//modules/aws-events-to-slack?ref=aws-events-to-slack-v1.12.2"
+  source = "github.com/pipetail/terraform//modules/aws-events-to-slack?ref=aws-events-to-slack-v2.0.0"
 
-  lambda_version           = "1.8.2"
+  lambda_version           = "2.0.0"
   account_name             = "my-account"
   regions                  = "eu-west-1"
   slack_channel            = "#aws-health"
@@ -52,11 +52,16 @@ deploy a second, Health-only instance through a `us-east-1` aliased provider wit
 this module. When a bot token and `slack_channel` are present the function posts via
 `chat.postMessage`, otherwise it falls back to the incoming webhook.
 
+Use a matching Lambda package from version 2.0.0 onward. Lambda reads the secret in its
+owning region and caches it for five minutes. Set `slack_webhook_kms_key_arn` when the
+secret uses a customer managed key. Rotate previously deployed credentials after upgrading
+because earlier state versions can retain them.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.3.0 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 6.58.0, < 7.0.0 |
 | <a name="requirement_http"></a> [http](#requirement\_http) | >= 3.0, < 4.0.0 |
@@ -65,7 +70,7 @@ this module. When a bot token and `slack_channel` are present the function posts
 ## Providers
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="provider_aws"></a> [aws](#provider\_aws) | >= 6.58.0, < 7.0.0 |
 | <a name="provider_http"></a> [http](#provider\_http) | >= 3.0, < 4.0.0 |
 | <a name="provider_null"></a> [null](#provider\_null) | >= 3.0, < 4.0.0 |
@@ -77,7 +82,7 @@ No modules.
 ## Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
 | [aws_ce_anomaly_monitor.cost](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ce_anomaly_monitor) | resource |
 | [aws_ce_anomaly_subscription.cost](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ce_anomaly_subscription) | resource |
 | [aws_cloudwatch_event_rule.cloudtrail_api_calls](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
@@ -108,13 +113,12 @@ No modules.
 | [aws_sns_topic_subscription.lambda_alerts_email](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic_subscription) | resource |
 | [null_resource.lambda_package](https://registry.terraform.io/providers/hashicorp/null/latest/docs/resources/resource) | resource |
 | [aws_caller_identity.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
-| [aws_secretsmanager_secret_version.slack_webhook](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/secretsmanager_secret_version) | data source |
 | [http_http.lambda_package_hash](https://registry.terraform.io/providers/hashicorp/http/latest/docs/data-sources/http) | data source |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_access_key_warning_days"></a> [access\_key\_warning\_days](#input\_access\_key\_warning\_days) | Warn when IAM access keys are older than this many days | `number` | `365` | no |
 | <a name="input_account_name"></a> [account\_name](#input\_account\_name) | AWS account name for Slack notifications | `string` | n/a | yes |
 | <a name="input_anomaly_threshold"></a> [anomaly\_threshold](#input\_anomaly\_threshold) | Cost anomaly threshold in USD | `string` | `"50"` | no |
@@ -132,6 +136,7 @@ No modules.
 | <a name="input_regions"></a> [regions](#input\_regions) | Comma-separated AWS regions for multi-region checks | `string` | n/a | yes |
 | <a name="input_resource_names"></a> [resource\_names](#input\_resource\_names) | Override individual resource names to match an existing deployment. Each unset field falls back to the var.name-prefixed default. | <pre>object({<br/>    daily_check_rule      = optional(string)<br/>    health_rule           = optional(string)<br/>    budgets_topic         = optional(string)<br/>    db_monitoring_topic   = optional(string)<br/>    anomaly_monitor       = optional(string)<br/>    anomaly_subscription  = optional(string)<br/>    cloudtrail_api_rule   = optional(string)<br/>    cloudtrail_login_rule = optional(string)<br/>  })</pre> | `{}` | no |
 | <a name="input_slack_channel"></a> [slack\_channel](#input\_slack\_channel) | Slack channel ID to post notifications to | `string` | n/a | yes |
+| <a name="input_slack_webhook_kms_key_arn"></a> [slack\_webhook\_kms\_key\_arn](#input\_slack\_webhook\_kms\_key\_arn) | Customer managed KMS key ARN for the Slack secret. Leave unset for the default Secrets Manager key. | `string` | `null` | no |
 | <a name="input_slack_webhook_secret_arn"></a> [slack\_webhook\_secret\_arn](#input\_slack\_webhook\_secret\_arn) | ARN of an externally-managed Secrets Manager secret holding the webhook URL and optionally a SLACK\_BOT\_TOKEN key | `string` | n/a | yes |
 | <a name="input_slack_webhook_secret_key"></a> [slack\_webhook\_secret\_key](#input\_slack\_webhook\_secret\_key) | Key inside the Secrets Manager secret holding the webhook URL. Override when the secret rotated the URL under a different key. | `string` | `"WEBHOOK_URL"` | no |
 | <a name="input_thresholds_url"></a> [thresholds\_url](#input\_thresholds\_url) | Optional URL shown in budget alerts pointing to where alert thresholds are configured. When empty, the link is omitted. | `string` | `""` | no |
@@ -140,7 +145,7 @@ No modules.
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_db_monitoring_sns_topic_arn"></a> [db\_monitoring\_sns\_topic\_arn](#output\_db\_monitoring\_sns\_topic\_arn) | ARN of the RDS monitoring SNS topic |
 | <a name="output_lambda_function_arn"></a> [lambda\_function\_arn](#output\_lambda\_function\_arn) | ARN of the Lambda function |
 | <a name="output_lambda_function_name"></a> [lambda\_function\_name](#output\_lambda\_function\_name) | Name of the Lambda function |
