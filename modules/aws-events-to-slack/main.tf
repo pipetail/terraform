@@ -1,6 +1,17 @@
 data "aws_caller_identity" "current" {}
 
+data "aws_region" "current" {}
+
 locals {
+  account_id    = data.aws_caller_identity.current.account_id
+  check_regions = var.regions == "" ? [data.aws_region.current.region] : distinct([for region in split(",", var.regions) : trimspace(region)])
+  topic_prefix  = "arn:aws:sns:${data.aws_region.current.region}:${local.account_id}"
+  publishers = merge(
+    { "${local.name}-error-alerts" = ["cloudwatch.amazonaws.com"] },
+    local.create_global ? { (local.names.budgets_topic) = ["budgets.amazonaws.com", "costalerts.amazonaws.com"] } : {},
+    var.rds_monitoring_enabled ? { (local.names.db_monitoring_topic) = ["events.rds.amazonaws.com"] } : {}
+  )
+
   name          = var.name
   create_global = var.create_account_global_resources
 
@@ -93,29 +104,6 @@ resource "aws_iam_role_policy" "lambda" {
           "logs:PutLogEvents",
         ]
         Resource = "${aws_cloudwatch_log_group.lambda.arn}:*"
-      },
-      {
-        Sid    = "ReadOnlyChecks"
-        Effect = "Allow"
-        Action = [
-          "rds:DescribePendingMaintenanceActions",
-          "rds:DescribeDBClusters",
-          "elasticache:DescribeUpdateActions",
-          "elasticache:DescribeCacheClusters",
-          "elasticache:DescribeReplicationGroups",
-          "acm:ListCertificates",
-          "acm:DescribeCertificate",
-          "eks:ListClusters",
-          "eks:DescribeCluster",
-          "savingsplans:DescribeSavingsPlans",
-          "iam:ListUsers",
-          "iam:ListAccessKeys",
-          "ec2:DescribeVolumes",
-          "ec2:DescribeSnapshots",
-          "ec2:DescribeImages",
-          "ec2:DescribeInstances",
-        ]
-        Resource = "*"
       }
       ], var.slack_webhook_kms_key_arn == null ? [] : [
       {
@@ -129,15 +117,76 @@ resource "aws_iam_role_policy" "lambda" {
           }
         }
       }
-      ], local.create_global ? [
-      {
-        # Budget notifications carry either the actual or the forecasted spend; the Lambda reads the other one.
-        Sid      = "ReadBudgets"
-        Effect   = "Allow"
-        Action   = ["budgets:ViewBudget"]
-        Resource = "arn:aws:budgets::${data.aws_caller_identity.current.account_id}:budget/*"
-      }
-    ] : [])
+      ], [for statement in [
+        {
+          Sid      = "RegionalInventory"
+          Effect   = "Allow"
+          Action   = ["acm:ListCertificates", "eks:ListClusters", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances"]
+          Resource = "*"
+          Condition = {
+            StringEquals = { "aws:RequestedRegion" = local.check_regions }
+          }
+        },
+        {
+          Sid    = "ReadCertificates"
+          Effect = "Allow"
+          Action = ["acm:DescribeCertificate"]
+          Resource = flatten([for region in local.check_regions : [
+            "arn:aws:acm:${region}:${local.account_id}:certificate/*",
+          ]])
+        },
+        {
+          Sid    = "ReadClusters"
+          Effect = "Allow"
+          Action = ["eks:DescribeCluster"]
+          Resource = flatten([for region in local.check_regions : [
+            "arn:aws:eks:${region}:${local.account_id}:cluster/*",
+          ]])
+        },
+        {
+          Sid    = "ReadDatabases"
+          Effect = "Allow"
+          Action = ["rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters"]
+          Resource = flatten([for region in local.check_regions : [
+            "arn:aws:rds:${region}:${local.account_id}:cluster:*",
+            "arn:aws:rds:${region}:${local.account_id}:db:*",
+          ]])
+        },
+        {
+          Sid    = "ReadCaches"
+          Effect = "Allow"
+          Action = ["elasticache:DescribeUpdateActions", "elasticache:DescribeCacheClusters", "elasticache:DescribeReplicationGroups"]
+          Resource = flatten([for region in local.check_regions : [
+            "arn:aws:elasticache:${region}:${local.account_id}:cluster:*",
+            "arn:aws:elasticache:${region}:${local.account_id}:replicationgroup:*",
+          ]])
+        },
+        {
+          Sid      = "ReadSavingsPlans"
+          Effect   = "Allow"
+          Action   = ["savingsplans:DescribeSavingsPlans"]
+          Resource = "arn:aws:savingsplans::${local.account_id}:savingsplan/*"
+        },
+        {
+          Sid      = "ListUsers"
+          Effect   = "Allow"
+          Action   = ["iam:ListUsers"]
+          Resource = "*"
+        },
+        {
+          Sid      = "ReadAccessKeys"
+          Effect   = "Allow"
+          Action   = ["iam:ListAccessKeys"]
+          Resource = "arn:aws:iam::${local.account_id}:user/*"
+        },
+        {
+          # A budget alert omits one of actual or forecast spend, so the handler fetches the missing amount.
+          Sid      = "ReadBudgets"
+          Effect   = "Allow"
+          Action   = ["budgets:ViewBudget"]
+          Resource = "arn:aws:budgets::${data.aws_caller_identity.current.account_id}:budget/*"
+        }
+    ] : statement if local.create_global])
   })
 }
 
@@ -251,10 +300,38 @@ resource "aws_lambda_permission" "eventbridge_health" {
   source_arn    = aws_cloudwatch_event_rule.health_events.arn
 }
 
+resource "aws_kms_key" "notifications" {
+  description         = "SNS notification topics for ${local.name}"
+  enable_key_rotation = true
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat([
+      {
+        Sid       = "AccountAdministration"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${local.account_id}:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      }
+      ], [for topic, services in local.publishers : {
+        Effect    = "Allow"
+        Principal = { Service = concat(["sns.amazonaws.com"], services) }
+        Action    = ["kms:GenerateDataKey*", "kms:Decrypt"]
+        Resource  = "*"
+        Condition = {
+          StringEquals = {
+            "kms:EncryptionContext:aws:sns:topicArn" = "${local.topic_prefix}:${topic}"
+          }
+        }
+    }])
+  })
+}
+
 resource "aws_sns_topic" "budgets" {
-  #checkov:skip=CKV_AWS_26:SNS encryption not required for budget alerts
-  count = local.create_global ? 1 : 0
-  name  = local.names.budgets_topic
+  kms_master_key_id = aws_kms_key.notifications.arn
+  count             = local.create_global ? 1 : 0
+  name              = local.names.budgets_topic
 }
 
 resource "aws_sns_topic_policy" "budgets" {
@@ -342,8 +419,8 @@ resource "aws_lambda_permission" "sns_budget_alerts" {
 }
 
 resource "aws_sns_topic" "lambda_alerts" {
-  #checkov:skip=CKV_AWS_26:KMS encryption breaks SNS-to-email delivery
-  name = "${local.name}-error-alerts"
+  kms_master_key_id = aws_kms_key.notifications.arn
+  name              = "${local.name}-error-alerts"
 }
 
 resource "aws_sns_topic_subscription" "lambda_alerts_email" {
@@ -371,9 +448,9 @@ resource "aws_cloudwatch_metric_alarm" "lambda_errors" {
 }
 
 resource "aws_sns_topic" "db_monitoring" {
-  #checkov:skip=CKV_AWS_26:KMS encryption not required for RDS event notifications
-  count = var.rds_monitoring_enabled ? 1 : 0
-  name  = local.names.db_monitoring_topic
+  kms_master_key_id = aws_kms_key.notifications.arn
+  count             = var.rds_monitoring_enabled ? 1 : 0
+  name              = local.names.db_monitoring_topic
 }
 
 resource "aws_sns_topic_subscription" "db_monitoring_to_lambda" {

@@ -24,6 +24,17 @@ mock_provider "aws" {
     }
   }
 
+  override_data {
+    target = data.aws_region.current
+    values = { region = "eu-central-1" }
+  }
+
+  mock_resource "aws_kms_key" {
+    defaults = {
+      arn = "arn:aws:kms:eu-central-1:123456789012:key/00000000-0000-0000-0000-000000000001"
+    }
+  }
+
   mock_resource "aws_lambda_function" {
     defaults = {
       arn = "arn:aws:lambda:eu-central-1:123456789012:function:aws-events-to-slack"
@@ -239,6 +250,11 @@ run "secondary_region_instance_skips_global_resources" {
   }
 
   assert {
+    condition     = toset([for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Sid]) == toset(["Logs", "ReadSlackSecret"])
+    error_message = "Secondary instances must have no scheduled check permissions."
+  }
+
+  assert {
     condition     = output.sns_topic_arn == null
     error_message = "sns_topic_arn must be null without the budgets topic."
   }
@@ -257,6 +273,14 @@ run "secondary_region_instance_skips_global_resources" {
 run "optional_sources_and_name_overrides" {
   command = plan
 
+  assert {
+    condition = alltrue([
+      for id in [aws_sns_topic.budgets[0].kms_master_key_id, aws_sns_topic.lambda_alerts.kms_master_key_id, aws_sns_topic.db_monitoring[0].kms_master_key_id] :
+      id == "arn:aws:kms:eu-central-1:123456789012:key/00000000-0000-0000-0000-000000000001"
+    ])
+    error_message = "All three notification topics must use the module key."
+  }
+
   variables {
     cloudtrail_enabled       = true
     rds_monitoring_enabled   = true
@@ -264,6 +288,19 @@ run "optional_sources_and_name_overrides" {
     resource_names = {
       budgets_topic = "legacy-budgets"
     }
+  }
+
+  assert {
+    condition = aws_kms_key.notifications.enable_key_rotation && {
+      for s in jsondecode(aws_kms_key.notifications.policy).Statement :
+      s.Condition.StringEquals["kms:EncryptionContext:aws:sns:topicArn"] => s.Principal.Service
+      if can(s.Principal.Service) && s.Action == ["kms:GenerateDataKey*", "kms:Decrypt"]
+      } == {
+      "arn:aws:sns:eu-central-1:123456789012:legacy-budgets"                    = ["sns.amazonaws.com", "budgets.amazonaws.com", "costalerts.amazonaws.com"]
+      "arn:aws:sns:eu-central-1:123456789012:aws-events-to-slack-error-alerts"  = ["sns.amazonaws.com", "cloudwatch.amazonaws.com"]
+      "arn:aws:sns:eu-central-1:123456789012:aws-events-to-slack-db-monitoring" = ["sns.amazonaws.com", "events.rds.amazonaws.com"]
+    }
+    error_message = "Each publisher needs key access for its own topic, including name overrides."
   }
 
   assert {
@@ -375,4 +412,27 @@ run "rejects_unverified_package_major" {
   }
 
   expect_failures = [var.lambda_version]
+}
+
+run "regional_checks_follow_configured_regions" {
+  command = plan
+
+  variables {
+    regions = "eu-central-1, eu-west-1"
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Action if s.Resource == "*"] == [
+      ["acm:ListCertificates", "eks:ListClusters", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances"],
+      ["iam:ListUsers"]
+    ]
+    error_message = "Only inventory calls without a resource scope may use a wildcard."
+  }
+
+  assert {
+    condition = one([for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Condition.StringEquals["aws:RequestedRegion"] if s.Sid == "RegionalInventory"]) == ["eu-central-1", "eu-west-1"] && one([
+      for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Resource if s.Sid == "ReadClusters"
+    ]) == ["arn:aws:eks:eu-central-1:123456789012:cluster/*", "arn:aws:eks:eu-west-1:123456789012:cluster/*"]
+    error_message = "Regional calls must follow the configured regions and account."
+  }
 }
