@@ -85,10 +85,25 @@ variable "secrets_encryption_kms_key_arn" {
   description = "KMS Key ARN for k8s secrets encryption"
 }
 
+variable "endpoint_public_access" {
+  type        = bool
+  default     = false
+  nullable    = false
+  description = "Enable the public Kubernetes API endpoint alongside the private endpoint."
+}
+
 variable "endpoint_public_access_cidrs" {
   type        = list(string)
-  default     = null
-  description = "CIDRs allowed to reach the public Kubernetes API endpoint. Leave null to inherit the upstream default of 0.0.0.0/0. Set this to the egress addresses that actually need API access — anything running Terraform or kubectl against the cluster must be covered, including CI."
+  default     = []
+  nullable    = false
+  description = "IPv4 CIDRs allowed to reach the public Kubernetes API endpoint. Public access requires at least one CIDR and excludes /0."
+
+  validation {
+    condition = alltrue([
+      for cidr in var.endpoint_public_access_cidrs : try(cidrnetmask(cidr) != "0.0.0.0", false)
+    ])
+    error_message = "Use valid IPv4 CIDRs with a prefix length of 1 to 32."
+  }
 }
 
 variable "node_group_timeouts" {

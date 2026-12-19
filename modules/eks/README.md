@@ -5,8 +5,11 @@ managed node group per entry in `worker_groups` running Bottlerocket from the AM
 `worker_ami_id`. It installs the coredns, kube-proxy, vpc-cni and EBS CSI driver addons, gives the
 EBS CSI controller its own IRSA role, and encrypts Kubernetes secrets with the KMS key in
 `secrets_encryption_kms_key_arn`. Access uses EKS access entries and gives the identity that applies
-Terraform cluster admin, and the public API endpoint is open to `0.0.0.0/0` unless you set
-`endpoint_public_access_cidrs`.
+Terraform cluster admin. The API endpoint is private by default. Before upgrading, make sure
+administrators and CI can reach the private endpoint, or set `endpoint_public_access = true`
+and list their IPv4 egress ranges in `endpoint_public_access_cidrs`. If a CIDR list is already
+configured, explicitly enable public access or remove the list for private access only.
+Nodes retain private access.
 
 ## Usage
 
@@ -82,7 +85,8 @@ ALB with an administrator access entry.
 | <a name="input_access_entries"></a> [access\_entries](#input\_access\_entries) | Map of EKS access entries to create (principal\_arn + policy\_associations) | `any` | `{}` | no |
 | <a name="input_allow_ingress"></a> [allow\_ingress](#input\_allow\_ingress) | ingress to k8s nodes to be allowed | <pre>map(object({<br/>    source_security_group_id = string<br/>    port                     = number<br/>    protocol                 = string<br/>  }))</pre> | `{}` | no |
 | <a name="input_control_plane_subnets"></a> [control\_plane\_subnets](#input\_control\_plane\_subnets) | AWS VPC subnets for the EKS control plane | `list(string)` | n/a | yes |
-| <a name="input_endpoint_public_access_cidrs"></a> [endpoint\_public\_access\_cidrs](#input\_endpoint\_public\_access\_cidrs) | CIDRs allowed to reach the public Kubernetes API endpoint. Leave null to inherit the upstream default of 0.0.0.0/0. Set this to the egress addresses that actually need API access — anything running Terraform or kubectl against the cluster must be covered, including CI. | `list(string)` | `null` | no |
+| <a name="input_endpoint_public_access"></a> [endpoint\_public\_access](#input\_endpoint\_public\_access) | Enable the public Kubernetes API endpoint alongside the private endpoint. | `bool` | `false` | no |
+| <a name="input_endpoint_public_access_cidrs"></a> [endpoint\_public\_access\_cidrs](#input\_endpoint\_public\_access\_cidrs) | IPv4 CIDRs allowed to reach the public Kubernetes API endpoint. Public access requires at least one CIDR and excludes /0. | `list(string)` | `[]` | no |
 | <a name="input_k8s_addon_version"></a> [k8s\_addon\_version](#input\_k8s\_addon\_version) | EKS addons version | `string` | `"1.36"` | no |
 | <a name="input_k8s_architecture"></a> [k8s\_architecture](#input\_k8s\_architecture) | cpu architecture to use with k8s nodes | `string` | `"x86_64"` | no |
 | <a name="input_k8s_version"></a> [k8s\_version](#input\_k8s\_version) | EKS / Kubernetes version | `string` | `"1.36"` | no |

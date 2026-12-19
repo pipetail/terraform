@@ -112,6 +112,16 @@ variables {
   ]
 }
 
+run "rejects_cidrs_without_public_access" {
+  command = plan
+
+  variables {
+    endpoint_public_access_cidrs = ["10.0.0.0/16"]
+  }
+
+  expect_failures = [output.endpoint]
+}
+
 run "rejects_a_worker_ami_id_that_is_not_an_ami" {
   command = plan
 
@@ -203,5 +213,60 @@ run "fans_out_one_node_group_per_worker_group" {
   assert {
     condition     = toset(keys(aws_autoscaling_attachment.node_target_groups)) == toset(["nodegroup1-0", "nodegroup1-1"])
     error_message = "Each target group ARN of a worker group must be attached to that worker group's ASG, and only to it."
+  }
+}
+
+run "rejects_public_access_without_cidrs" {
+  command = plan
+
+  variables {
+    endpoint_public_access = true
+  }
+
+  expect_failures = [output.endpoint]
+}
+
+run "rejects_public_access_with_empty_cidrs" {
+  command = plan
+
+  variables {
+    endpoint_public_access       = true
+    endpoint_public_access_cidrs = []
+  }
+
+  expect_failures = [output.endpoint]
+}
+
+run "rejects_unrestricted_public_access" {
+  command = plan
+
+  variables {
+    endpoint_public_access       = true
+    endpoint_public_access_cidrs = ["10.0.0.0/16", "0.0.0.0/0"]
+  }
+
+  expect_failures = [var.endpoint_public_access_cidrs]
+}
+
+run "private_endpoint_by_default" {
+  command = plan
+
+  assert {
+    condition     = local.endpoint.private && !local.endpoint.public
+    error_message = "Only the private API endpoint should be enabled by default."
+  }
+}
+
+run "public_access_keeps_private_endpoint" {
+  command = plan
+
+  variables {
+    endpoint_public_access       = true
+    endpoint_public_access_cidrs = ["10.0.0.0/16"]
+  }
+
+  assert {
+    condition     = local.endpoint.private && local.endpoint.public && local.endpoint.cidrs == tolist(["10.0.0.0/16"])
+    error_message = "Public access must preserve private access for nodes and use the supplied CIDRs."
   }
 }
