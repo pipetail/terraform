@@ -234,6 +234,7 @@ run "secondary_region_instance_skips_global_resources" {
   command = plan
 
   variables {
+    name                            = "secondary"
     create_account_global_resources = false
     health_detail_types             = []
     health_event_categories         = ["issue", "scheduledChange"]
@@ -247,6 +248,16 @@ run "secondary_region_instance_skips_global_resources" {
       length(aws_lambda_permission.sns_budget_alerts) == 0,
     ])
     error_message = "create_account_global_resources = false must skip the daily check, budgets topic and anomaly monitor."
+  }
+
+  assert {
+    condition     = aws_kms_alias.notifications.name == "alias/secondary-notifications" && aws_kms_alias.notifications.target_key_id == aws_kms_key.notifications.key_id
+    error_message = "The key alias must identify this module instance."
+  }
+
+  assert {
+    condition     = one([for s in jsondecode(aws_kms_key.notifications.policy).Statement : s.Principal.Service if s.Sid == "AllowPublishers"]) == ["cloudwatch.amazonaws.com"]
+    error_message = "Disabled publishers must have no key permissions."
   }
 
   assert {
@@ -291,16 +302,24 @@ run "optional_sources_and_name_overrides" {
   }
 
   assert {
-    condition = aws_kms_key.notifications.enable_key_rotation && {
+    condition = aws_kms_key.notifications.enable_key_rotation && toset(one([
       for s in jsondecode(aws_kms_key.notifications.policy).Statement :
-      s.Condition.StringEquals["kms:EncryptionContext:aws:sns:topicArn"] => s.Principal.Service
-      if can(s.Principal.Service) && s.Action == ["kms:GenerateDataKey*", "kms:Decrypt"]
-      } == {
-      "arn:aws:sns:eu-central-1:123456789012:legacy-budgets"                    = ["sns.amazonaws.com", "budgets.amazonaws.com", "costalerts.amazonaws.com"]
-      "arn:aws:sns:eu-central-1:123456789012:aws-events-to-slack-error-alerts"  = ["sns.amazonaws.com", "cloudwatch.amazonaws.com"]
-      "arn:aws:sns:eu-central-1:123456789012:aws-events-to-slack-db-monitoring" = ["sns.amazonaws.com", "events.rds.amazonaws.com"]
-    }
-    error_message = "Each publisher needs key access for its own topic, including name overrides."
+      s.Condition.StringEquals["kms:EncryptionContext:aws:sns:topicArn"]
+      if try(s.Principal.Service == "sns.amazonaws.com", false)
+      ])) == toset([
+      "arn:aws:sns:eu-central-1:123456789012:legacy-budgets",
+      "arn:aws:sns:eu-central-1:123456789012:aws-events-to-slack-error-alerts",
+      "arn:aws:sns:eu-central-1:123456789012:aws-events-to-slack-db-monitoring",
+    ])
+    error_message = "SNS key access must follow enabled topics and name overrides."
+  }
+
+  assert {
+    condition = toset(one([
+      for s in jsondecode(aws_kms_key.notifications.policy).Statement : s.Principal.Service
+      if try(s.Condition == { StringEquals = { "aws:SourceAccount" = "123456789012" } } && s.Action == ["kms:GenerateDataKey*", "kms:Decrypt"], false)
+    ])) == toset(["cloudwatch.amazonaws.com", "budgets.amazonaws.com", "costalerts.amazonaws.com", "events.rds.amazonaws.com"])
+    error_message = "Service publishers must use an account condition without an SNS encryption context."
   }
 
   assert {
@@ -423,10 +442,10 @@ run "regional_checks_follow_configured_regions" {
 
   assert {
     condition = [for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Action if s.Resource == "*"] == [
-      ["acm:ListCertificates", "eks:ListClusters", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances"],
+      ["acm:ListCertificates", "eks:ListClusters", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances", "rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters", "elasticache:DescribeUpdateActions"],
       ["iam:ListUsers"]
     ]
-    error_message = "Only inventory calls without a resource scope may use a wildcard."
+    error_message = "Only the unfiltered inventory calls may use a wildcard."
   }
 
   assert {

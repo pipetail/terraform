@@ -121,7 +121,7 @@ resource "aws_iam_role_policy" "lambda" {
         {
           Sid      = "RegionalInventory"
           Effect   = "Allow"
-          Action   = ["acm:ListCertificates", "eks:ListClusters", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances"]
+          Action   = ["acm:ListCertificates", "eks:ListClusters", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances", "rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters", "elasticache:DescribeUpdateActions"]
           Resource = "*"
           Condition = {
             StringEquals = { "aws:RequestedRegion" = local.check_regions }
@@ -144,18 +144,9 @@ resource "aws_iam_role_policy" "lambda" {
           ]])
         },
         {
-          Sid    = "ReadDatabases"
-          Effect = "Allow"
-          Action = ["rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters"]
-          Resource = flatten([for region in local.check_regions : [
-            "arn:aws:rds:${region}:${local.account_id}:cluster:*",
-            "arn:aws:rds:${region}:${local.account_id}:db:*",
-          ]])
-        },
-        {
           Sid    = "ReadCaches"
           Effect = "Allow"
-          Action = ["elasticache:DescribeUpdateActions", "elasticache:DescribeCacheClusters", "elasticache:DescribeReplicationGroups"]
+          Action = ["elasticache:DescribeCacheClusters", "elasticache:DescribeReplicationGroups"]
           Resource = flatten([for region in local.check_regions : [
             "arn:aws:elasticache:${region}:${local.account_id}:cluster:*",
             "arn:aws:elasticache:${region}:${local.account_id}:replicationgroup:*",
@@ -306,26 +297,43 @@ resource "aws_kms_key" "notifications" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = concat([
+    Statement = [
       {
         Sid       = "AccountAdministration"
         Effect    = "Allow"
         Principal = { AWS = "arn:aws:iam::${local.account_id}:root" }
         Action    = "kms:*"
         Resource  = "*"
-      }
-      ], [for topic, services in local.publishers : {
+      },
+      {
+        Sid       = "AllowSNS"
         Effect    = "Allow"
-        Principal = { Service = concat(["sns.amazonaws.com"], services) }
+        Principal = { Service = "sns.amazonaws.com" }
         Action    = ["kms:GenerateDataKey*", "kms:Decrypt"]
         Resource  = "*"
         Condition = {
           StringEquals = {
-            "kms:EncryptionContext:aws:sns:topicArn" = "${local.topic_prefix}:${topic}"
+            "kms:EncryptionContext:aws:sns:topicArn" = [for topic in keys(local.publishers) : "${local.topic_prefix}:${topic}"]
           }
         }
-    }])
+      },
+      {
+        Sid       = "AllowPublishers"
+        Effect    = "Allow"
+        Principal = { Service = distinct(flatten(values(local.publishers))) }
+        Action    = ["kms:GenerateDataKey*", "kms:Decrypt"]
+        Resource  = "*"
+        Condition = {
+          StringEquals = { "aws:SourceAccount" = local.account_id }
+        }
+      }
+    ]
   })
+}
+
+resource "aws_kms_alias" "notifications" {
+  name          = "alias/${local.name}-notifications"
+  target_key_id = aws_kms_key.notifications.key_id
 }
 
 resource "aws_sns_topic" "budgets" {
