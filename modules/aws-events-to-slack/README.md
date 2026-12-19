@@ -61,7 +61,7 @@ because earlier state versions can retain them.
 ## Requirements
 
 | Name | Version |
-| ---- | ------- |
+|------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.3.0 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 6.58.0, < 7.0.0 |
 | <a name="requirement_http"></a> [http](#requirement\_http) | >= 3.0, < 4.0.0 |
@@ -70,7 +70,7 @@ because earlier state versions can retain them.
 ## Providers
 
 | Name | Version |
-| ---- | ------- |
+|------|---------|
 | <a name="provider_aws"></a> [aws](#provider\_aws) | >= 6.58.0, < 7.0.0 |
 | <a name="provider_http"></a> [http](#provider\_http) | >= 3.0, < 4.0.0 |
 | <a name="provider_null"></a> [null](#provider\_null) | >= 3.0, < 4.0.0 |
@@ -82,7 +82,7 @@ No modules.
 ## Resources
 
 | Name | Type |
-| ---- | ---- |
+|------|------|
 | [aws_ce_anomaly_monitor.cost](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ce_anomaly_monitor) | resource |
 | [aws_ce_anomaly_subscription.cost](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ce_anomaly_subscription) | resource |
 | [aws_cloudwatch_event_rule.cloudtrail_api_calls](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
@@ -118,7 +118,7 @@ No modules.
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-| ---- | ----------- | ---- | ------- | :------: |
+|------|-------------|------|---------|:--------:|
 | <a name="input_access_key_warning_days"></a> [access\_key\_warning\_days](#input\_access\_key\_warning\_days) | Warn when IAM access keys are older than this many days | `number` | `365` | no |
 | <a name="input_account_name"></a> [account\_name](#input\_account\_name) | AWS account name for Slack notifications | `string` | n/a | yes |
 | <a name="input_anomaly_threshold"></a> [anomaly\_threshold](#input\_anomaly\_threshold) | Cost anomaly threshold in USD | `string` | `"50"` | no |
@@ -145,7 +145,7 @@ No modules.
 ## Outputs
 
 | Name | Description |
-| ---- | ----------- |
+|------|-------------|
 | <a name="output_db_monitoring_sns_topic_arn"></a> [db\_monitoring\_sns\_topic\_arn](#output\_db\_monitoring\_sns\_topic\_arn) | ARN of the RDS monitoring SNS topic |
 | <a name="output_lambda_function_arn"></a> [lambda\_function\_arn](#output\_lambda\_function\_arn) | ARN of the Lambda function |
 | <a name="output_lambda_function_name"></a> [lambda\_function\_name](#output\_lambda\_function\_name) | Name of the Lambda function |
