@@ -7,6 +7,11 @@ variable "name" {
 variable "lambda_version" {
   description = "Version of the published aws-events-to-slack Lambda package to deploy. Resolves to the GitHub release asset aws-events-to-slack-<version>.zip from tag aws-events-to-slack-v<version>."
   type        = string
+
+  validation {
+    condition     = can(regex("^2[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$", var.lambda_version))
+    error_message = "Use an aws-events-to-slack 2.x.y package. Version 1 cannot read the Slack secret ARN."
+  }
 }
 
 # name is ForceNew on all of these, and replacing an SNS topic silently drops

@@ -55,7 +55,7 @@ this module. When a bot token and `slack_channel` are present the function posts
 For v2, create and populate the JSON secret outside Terraform. Pass its full ARN, including
 the six-character suffix, as `slack_webhook_secret_arn`. A secret name no longer works.
 Set `slack_webhook_kms_key_arn` if the secret uses a customer managed key.
-Upgrade the module ref and `lambda_version` together to 2.0.0 or later, then rotate the
+Upgrade the module ref and `lambda_version` together to matching 2.x releases, then rotate the
 webhook and any bot token because older state versions can retain both.
 
 Lambda reads the secret in its owning region and caches it for five minutes.

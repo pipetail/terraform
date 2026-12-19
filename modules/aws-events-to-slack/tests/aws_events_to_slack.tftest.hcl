@@ -356,3 +356,23 @@ run "rejects_partial_secret_arn" {
 
   expect_failures = [var.slack_webhook_secret_arn]
 }
+
+run "rejects_legacy_lambda_package" {
+  command = plan
+
+  variables {
+    lambda_version = "1.12.2"
+  }
+
+  expect_failures = [var.lambda_version]
+}
+
+run "rejects_unverified_package_major" {
+  command = plan
+
+  variables {
+    lambda_version = "3.0.0"
+  }
+
+  expect_failures = [var.lambda_version]
+}
