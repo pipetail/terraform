@@ -1,6 +1,7 @@
 locals {
   investigation_reads = [
-    "amplify:ListDomainAssociations",
+    "acm:DescribeCertificate",
+    "acm:ListCertificates",
     "appconfig:ListApplications",
     "appconfig:ListEnvironments",
     "appconfig:ListConfigurationProfiles",
@@ -11,12 +12,17 @@ locals {
     "bedrock:ListAgents",
     "bedrock:ListKnowledgeBases",
     "bedrock-agentcore:ListMemories",
+    "cloudfront:ListCachePolicies",
+    "cloudfront:ListDistributionsByCachePolicyId",
+    "cloudfront:ListInvalidations",
     "cloudtrail:DescribeTrails",
     "cloudtrail:GetTrailStatus",
+    "cloudtrail:LookupEvents",
     "cloudwatch:DescribeAlarms",
     "cloudwatch:GetMetricData",
     "cloudwatch:GetMetricStatistics",
     "cloudwatch:ListMetrics",
+    "cloudwatch:DescribeAlarmHistory",
     "codebuild:ListProjects",
     "codebuild:ListBuildsForProject",
     "codecommit:ListRepositories",
@@ -43,6 +49,7 @@ locals {
     "ec2:DescribeVolumes",
     "ec2:DescribeVolumeStatus",
     "ec2:DescribeVpcs",
+    "ec2:DescribeVpcEndpoints",
     "ecr:DescribeImages",
     "ecr:DescribeRepositories",
     "ecr:ListImages",
@@ -57,12 +64,20 @@ locals {
     "eks:DescribeNodegroup",
     "eks:ListClusters",
     "eks:ListNodegroups",
+    "elasticache:DescribeCacheClusters",
+    "elasticache:DescribeReplicationGroups",
     "elasticloadbalancing:DescribeLoadBalancers",
     "elasticloadbalancing:DescribeListeners",
     "elasticloadbalancing:DescribeTargetGroups",
     "elasticloadbalancing:DescribeTargetHealth",
+    "elasticloadbalancing:DescribeLoadBalancerAttributes",
+    "elasticloadbalancing:DescribeTargetGroupAttributes",
+    "elasticloadbalancing:DescribeListenerAttributes",
     "es:DescribeDomain",
     "es:ListDomainNames",
+    "events:ListRules",
+    "events:ListEventBuses",
+    "health:DescribeEvents",
     "iam:GetRole",
     "iam:GetRolePolicy",
     "iam:GetPolicy",
@@ -79,15 +94,23 @@ locals {
     "kms:ListKeys",
     "lambda:ListAliases",
     "lambda:ListLayers",
+    "lambda:GetAccountSettings",
+    "lambda:GetFunctionConcurrency",
+    "lambda:ListEventSourceMappings",
     "logs:DescribeLogGroups",
     "logs:DescribeLogStreams",
     "logs:FilterLogEvents",
     "logs:GetLogEvents",
+    "logs:GetQueryResults",
+    "logs:StartQuery",
+    "logs:StopQuery",
     "rds:DescribeDBClusters",
     "rds:DescribeDBInstances",
     "rds:DescribeDBSnapshots",
     "rds:DescribeEvents",
     "redshift:DescribeClusters",
+    "route53:ListHostedZones",
+    "route53:ListResourceRecordSets",
     "s3:GetBucketLocation",
     "s3:GetBucketVersioning",
     "s3:GetEncryptionConfiguration",
@@ -103,6 +126,8 @@ locals {
     "secretsmanager:DescribeSecret",
     "secretsmanager:ListSecrets",
     "secretsmanager:ListSecretVersionIds",
+    "sns:GetTopicAttributes",
+    "sns:ListTopics",
     "sqs:GetQueueAttributes",
     "sqs:GetQueueUrl",
     "sqs:ListQueues",
@@ -110,6 +135,7 @@ locals {
     "ssm:DescribeParameters",
     "states:ListStateMachines",
     "states:ListExecutions",
+    "tag:GetResources",
   ]
 
   api_collections = [
@@ -146,9 +172,9 @@ resource "aws_iam_role" "investigation" {
   tags = var.tags
 }
 
-resource "aws_iam_role_policy" "deny_data_reads" {
+resource "aws_iam_role_policy" "investigation_reads" {
   #checkov:skip=CKV_AWS_355:Investigations cover inventory and logs across the account
-  name = "PipetailInvestigationDenyDataReads"
+  name = "PipetailInvestigationReads"
   role = aws_iam_role.investigation.id
 
   policy = jsonencode({

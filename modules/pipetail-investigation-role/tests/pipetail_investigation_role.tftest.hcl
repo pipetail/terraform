@@ -56,18 +56,45 @@ run "limits_investigation_reads" {
   command = apply
 
   assert {
-    condition     = aws_iam_role_policy.deny_data_reads.role == aws_iam_role.investigation.id
+    condition     = aws_iam_role_policy.investigation_reads.role == aws_iam_role.investigation.id
     error_message = "Attach the inline policy to the investigation role."
   }
 
   assert {
-    condition     = length(aws_iam_role_policy.deny_data_reads.policy) <= 10240
+    condition     = length(aws_iam_role_policy.investigation_reads.policy) <= 10240
     error_message = "The inline policy exceeds the IAM role quota."
   }
 
   assert {
     condition = length(setsubtract(
       [
+        "acm:DescribeCertificate",
+        "acm:ListCertificates",
+        "cloudfront:ListCachePolicies",
+        "cloudfront:ListDistributionsByCachePolicyId",
+        "cloudfront:ListInvalidations",
+        "cloudtrail:LookupEvents",
+        "cloudwatch:DescribeAlarmHistory",
+        "ec2:DescribeVpcEndpoints",
+        "elasticache:DescribeCacheClusters",
+        "elasticache:DescribeReplicationGroups",
+        "elasticloadbalancing:DescribeLoadBalancerAttributes",
+        "elasticloadbalancing:DescribeTargetGroupAttributes",
+        "elasticloadbalancing:DescribeListenerAttributes",
+        "events:ListRules",
+        "events:ListEventBuses",
+        "health:DescribeEvents",
+        "lambda:GetAccountSettings",
+        "lambda:GetFunctionConcurrency",
+        "lambda:ListEventSourceMappings",
+        "logs:GetQueryResults",
+        "logs:StartQuery",
+        "logs:StopQuery",
+        "route53:ListHostedZones",
+        "route53:ListResourceRecordSets",
+        "sns:GetTopicAttributes",
+        "sns:ListTopics",
+        "tag:GetResources",
         "cloudwatch:GetMetricData", "logs:DescribeLogGroups", "logs:DescribeLogStreams",
         "logs:GetLogEvents", "logs:FilterLogEvents", "ec2:DescribeInstances",
         "ecs:DescribeServices", "eks:DescribeCluster", "s3:ListBucket",
@@ -75,7 +102,7 @@ run "limits_investigation_reads" {
         "dynamodb:DescribeTable", "rds:DescribeDBInstances", "sqs:GetQueueAttributes",
         "lambda:ListAliases", "ecr:DescribeRepositories", "states:ListStateMachines",
       ],
-      flatten([for s in jsondecode(aws_iam_role_policy.deny_data_reads.policy).Statement : s.Action if s.Effect == "Allow" && try(s.Resource == "*", false)])
+      flatten([for s in jsondecode(aws_iam_role_policy.investigation_reads.policy).Statement : s.Action if s.Effect == "Allow" && try(s.Resource == "*", false)])
     )) == 0
     error_message = "Investigations need log events, metrics and resource inventory."
   }
@@ -83,6 +110,8 @@ run "limits_investigation_reads" {
   assert {
     condition = length(setintersection(
       [
+        "cloudfront:ListDistributions", "cloudfront:GetDistribution", "cloudfront:GetDistributionConfig",
+        "events:ListTargetsByRule", "ecs:DescribeTasks",
         "amplify:ListApps", "lambda:ListFunctions", "ecs:DescribeTaskDefinition", "amplify:GetApp",
         "amplify:ListBranches", "ec2:DescribeLaunchTemplateVersions", "logs:Unmask",
         "eks:AccessKubernetesApi", "ssm:SendCommand", "ssm:StartSession", "sts:AssumeRole", "sts:GetFederationToken",
@@ -180,15 +209,15 @@ run "limits_investigation_reads" {
         "states:DescribeExecution",
         "states:GetExecutionHistory",
       ],
-      flatten([for s in jsondecode(aws_iam_role_policy.deny_data_reads.policy).Statement : [for a in s.Action : a] if s.Effect == "Allow"])
+      flatten([for s in jsondecode(aws_iam_role_policy.investigation_reads.policy).Statement : [for a in s.Action : a] if s.Effect == "Allow"])
     )) == 0
     error_message = "Exclude stored data, credentials, user data, environment variables and privilege escalation."
   }
 
   assert {
     condition = alltrue(flatten([
-      for s in jsondecode(aws_iam_role_policy.deny_data_reads.policy).Statement : [
-        for a in s.Action : can(regex("^[a-z0-9-]+:(Describe|List|Get)[A-Za-z0-9]+$|^(logs:FilterLogEvents|apigateway:GET)$", a))
+      for s in jsondecode(aws_iam_role_policy.investigation_reads.policy).Statement : [
+        for a in s.Action : can(regex("^[a-z0-9-]+:(Describe|List|Get)[A-Za-z0-9]+$|^(cloudtrail:LookupEvents|logs:FilterLogEvents|logs:StartQuery|logs:StopQuery|apigateway:GET)$", a))
       ] if s.Effect == "Allow"
     ]))
     error_message = "Grant only individual investigation reads."
@@ -200,17 +229,17 @@ run "restricts_other_grants" {
 
   assert {
     condition = toset(one([
-      for s in jsondecode(aws_iam_role_policy.deny_data_reads.policy).Statement : s.NotAction
+      for s in jsondecode(aws_iam_role_policy.investigation_reads.policy).Statement : s.NotAction
       if s.Effect == "Deny" && try(s.Resource == "*", false)
       ])) == toset(flatten([
-      for s in jsondecode(aws_iam_role_policy.deny_data_reads.policy).Statement : s.Action if s.Effect == "Allow"
+      for s in jsondecode(aws_iam_role_policy.investigation_reads.policy).Statement : s.Action if s.Effect == "Allow"
     ]))
     error_message = "Deny all actions outside the investigation allowlist even when another policy grants access."
   }
 
   assert {
     condition = {
-      for s in jsondecode(aws_iam_role_policy.deny_data_reads.policy).Statement :
+      for s in jsondecode(aws_iam_role_policy.investigation_reads.policy).Statement :
       s.Effect => (s.Effect == "Allow" ? s.Resource : s.NotResource)
       if try(contains(s.Action, "apigateway:GET"), false)
       } == {

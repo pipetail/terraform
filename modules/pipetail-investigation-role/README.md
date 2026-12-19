@@ -1,14 +1,17 @@
 # pipetail-investigation-role
 
 One pipetail IAM role can assume this role with the session name `gate-host-agent`.
-The inline policy lists individual inventory, CloudWatch metric and log reads.
+The inline policy allows inventory reads, CloudTrail event lookups, CloudWatch
+metrics and Logs Insights queries.
 It denies other actions even if a resource policy grants them. API Gateway reads
 cover only the REST and HTTP/WebSocket API collections.
 
 Investigators can list S3 keys and parameter names. They cannot read objects,
 parameter or secret values, database items, queue messages or API keys. Inventory
 calls that return environment variables or launch template user data are excluded.
-CloudWatch log events can contain sensitive data. Redact it before ingestion.
+Use Lambda event source mappings and log group names to identify functions.
+Neither covers every function. Log events and CloudTrail records can contain
+sensitive data. Redact sensitive values before logging them.
 
 ## Usage
 
@@ -41,7 +44,7 @@ No modules.
 | Name | Type |
 |------|------|
 | [aws_iam_role.investigation](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
-| [aws_iam_role_policy.deny_data_reads](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
+| [aws_iam_role_policy.investigation_reads](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 
 ## Inputs
 
