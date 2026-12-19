@@ -433,6 +433,21 @@ run "rejects_unverified_package_major" {
   expect_failures = [var.lambda_version]
 }
 
+run "global_policy_fits_role_limit" {
+  command = plan
+
+  variables {
+    regions                   = "af-south-1,ap-east-1,ap-east-2,ap-northeast-1,ap-northeast-2,ap-northeast-3,ap-south-1,ap-south-2,ap-southeast-1,ap-southeast-2,ap-southeast-3,ap-southeast-4,ap-southeast-5,ap-southeast-6,ap-southeast-7,ca-central-1,ca-west-1,eu-central-1,eu-central-2,eu-north-1,eu-south-1,eu-south-2,eu-west-1,eu-west-2,eu-west-3,il-central-1,me-central-1,me-south-1,mx-central-1,sa-east-1,us-east-1,us-east-2,us-west-1,us-west-2"
+    slack_webhook_secret_arn  = format("arn:aws:secretsmanager:eu-central-1:123456789012:secret:%s-AbCdEf", join("", [for i in range(512) : "x"]))
+    slack_webhook_kms_key_arn = "arn:aws:kms:eu-central-1:123456789012:key/00000000-0000-0000-0000-000000000000"
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy.lambda.policy) <= 10240
+    error_message = "A global instance with a long secret name and customer managed key must fit the role policy limit."
+  }
+}
+
 run "regional_checks_follow_configured_regions" {
   command = plan
 
@@ -449,9 +464,23 @@ run "regional_checks_follow_configured_regions" {
   }
 
   assert {
-    condition = one([for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Condition.StringEquals["aws:RequestedRegion"] if s.Sid == "RegionalInventory"]) == ["eu-central-1", "eu-west-1"] && one([
-      for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Resource if s.Sid == "ReadClusters"
-    ]) == ["arn:aws:eks:eu-central-1:123456789012:cluster/*", "arn:aws:eks:eu-west-1:123456789012:cluster/*"]
-    error_message = "Regional calls must follow the configured regions and account."
+    condition = alltrue([
+      for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement :
+      s.Condition.StringEquals["aws:RequestedRegion"] == ["eu-central-1", "eu-west-1"]
+      if contains(["RegionalInventory", "ReadCertificates", "ReadClusters", "ReadCaches"], s.Sid)
+    ])
+    error_message = "Every regional check must be restricted to the configured regions."
+  }
+
+  assert {
+    condition = {
+      for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Sid => s.Resource
+      if contains(["ReadCertificates", "ReadClusters", "ReadCaches"], s.Sid)
+      } == {
+      ReadCertificates = "arn:aws:acm:*:123456789012:certificate/*"
+      ReadClusters     = "arn:aws:eks:*:123456789012:cluster/*"
+      ReadCaches       = ["arn:aws:elasticache:*:123456789012:cluster:*", "arn:aws:elasticache:*:123456789012:replicationgroup:*"]
+    }
+    error_message = "Resource ARNs must retain the account and resource types without expanding each region."
   }
 }

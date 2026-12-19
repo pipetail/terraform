@@ -5,7 +5,10 @@ data "aws_region" "current" {}
 locals {
   account_id    = data.aws_caller_identity.current.account_id
   check_regions = var.regions == "" ? [data.aws_region.current.region] : distinct([for region in split(",", var.regions) : trimspace(region)])
-  topic_prefix  = "arn:aws:sns:${data.aws_region.current.region}:${local.account_id}"
+  region_condition = {
+    StringEquals = { "aws:RequestedRegion" = local.check_regions }
+  }
+  topic_prefix = "arn:aws:sns:${data.aws_region.current.region}:${local.account_id}"
   publishers = merge(
     { "${local.name}-error-alerts" = ["cloudwatch.amazonaws.com"] },
     local.create_global ? { (local.names.budgets_topic) = ["budgets.amazonaws.com", "costalerts.amazonaws.com"] } : {},
@@ -119,38 +122,35 @@ resource "aws_iam_role_policy" "lambda" {
       }
       ], [for statement in [
         {
-          Sid      = "RegionalInventory"
-          Effect   = "Allow"
-          Action   = ["acm:ListCertificates", "eks:ListClusters", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances", "rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters", "elasticache:DescribeUpdateActions"]
-          Resource = "*"
-          Condition = {
-            StringEquals = { "aws:RequestedRegion" = local.check_regions }
-          }
+          Sid       = "RegionalInventory"
+          Effect    = "Allow"
+          Action    = ["acm:ListCertificates", "eks:ListClusters", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances", "rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters", "elasticache:DescribeUpdateActions"]
+          Resource  = "*"
+          Condition = local.region_condition
         },
         {
-          Sid    = "ReadCertificates"
-          Effect = "Allow"
-          Action = ["acm:DescribeCertificate"]
-          Resource = flatten([for region in local.check_regions : [
-            "arn:aws:acm:${region}:${local.account_id}:certificate/*",
-          ]])
+          Sid       = "ReadCertificates"
+          Effect    = "Allow"
+          Action    = ["acm:DescribeCertificate"]
+          Resource  = "arn:aws:acm:*:${local.account_id}:certificate/*"
+          Condition = local.region_condition
         },
         {
-          Sid    = "ReadClusters"
-          Effect = "Allow"
-          Action = ["eks:DescribeCluster"]
-          Resource = flatten([for region in local.check_regions : [
-            "arn:aws:eks:${region}:${local.account_id}:cluster/*",
-          ]])
+          Sid       = "ReadClusters"
+          Effect    = "Allow"
+          Action    = ["eks:DescribeCluster"]
+          Resource  = "arn:aws:eks:*:${local.account_id}:cluster/*"
+          Condition = local.region_condition
         },
         {
           Sid    = "ReadCaches"
           Effect = "Allow"
           Action = ["elasticache:DescribeCacheClusters", "elasticache:DescribeReplicationGroups"]
-          Resource = flatten([for region in local.check_regions : [
-            "arn:aws:elasticache:${region}:${local.account_id}:cluster:*",
-            "arn:aws:elasticache:${region}:${local.account_id}:replicationgroup:*",
-          ]])
+          Resource = [
+            "arn:aws:elasticache:*:${local.account_id}:cluster:*",
+            "arn:aws:elasticache:*:${local.account_id}:replicationgroup:*",
+          ]
+          Condition = local.region_condition
         },
         {
           Sid      = "ReadSavingsPlans"
