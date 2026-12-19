@@ -21,6 +21,27 @@ table, `secretsmanager:GetSecretValue` on the named secrets and `kms:Decrypt` wi
 `kms:GenerateDataKey` on the named keys. Plan workflows assume `plan_role_arn`, so the admin role
 (`role_arn`) needs no `allowed_subjects` and stays on the default branch.
 
+## Restrict role access by workflow
+
+Each role can require a matching `job_workflow_ref` in addition to its exact audience and
+subject checks. Both inputs default to `null`, which leaves the corresponding role's trust
+policy unchanged. A token without the claim cannot assume a role that requires it.
+
+The apply role matches the entire workflow path and ref with `StringEquals`. The plan role
+uses `StringLike` so a single workflow file can handle different pull request numbers.
+For a reusable workflow, use the called workflow's path and ref.
+
+```hcl
+default_branch    = "main"
+job_workflow_refs = ["example-org/example-repo/.github/workflows/apply.yml@refs/heads/main"]
+
+enable_plan_role = true
+plan_job_workflow_refs = [
+  "example-org/example-repo/.github/workflows/plan.yml@refs/heads/main",
+  "example-org/example-repo/.github/workflows/plan.yml@refs/pull/*/merge",
+]
+```
+
 ## Usage
 
 ```hcl
@@ -95,8 +116,10 @@ No modules.
 | <a name="input_create_oidc_provider"></a> [create\_oidc\_provider](#input\_create\_oidc\_provider) | Create the GitHub OIDC identity provider. Set to false when the account already has one (an account holds one provider per URL), so this module looks it up instead. | `bool` | `true` | no |
 | <a name="input_default_branch"></a> [default\_branch](#input\_default\_branch) | The repository's default branch. The admin role trusts only this branch unless `allowed_subjects` is set, and the plan role trusts it besides pull requests. | `string` | `"master"` | no |
 | <a name="input_enable_plan_role"></a> [enable\_plan\_role](#input\_enable\_plan\_role) | Create a read-only role for `terraform plan`, trusted by pull requests and the default branch, so the admin role can stay limited to the default branch. | `bool` | `false` | no |
+| <a name="input_job_workflow_refs"></a> [job\_workflow\_refs](#input\_job\_workflow\_refs) | Exact OIDC `job_workflow_ref` values for the apply role (StringEquals). Null omits the workflow check. | `list(string)` | `null` | no |
 | <a name="input_managed_policy_arns"></a> [managed\_policy\_arns](#input\_managed\_policy\_arns) | IAM Managed Policy ARNs to be attached to the created IAM Role | `list(any)` | `[]` | no |
 | <a name="input_plan_allowed_subjects"></a> [plan\_allowed\_subjects](#input\_plan\_allowed\_subjects) | Exact OIDC `sub` claims allowed to assume the plan role, matched with StringEquals. Defaults to the repository's pull requests and default branch. | `list(string)` | `null` | no |
+| <a name="input_plan_job_workflow_refs"></a> [plan\_job\_workflow\_refs](#input\_plan\_job\_workflow\_refs) | OIDC `job_workflow_ref` patterns for the plan role (StringLike). Null omits the workflow check. | `list(string)` | `null` | no |
 | <a name="input_plan_kms_key_arns"></a> [plan\_kms\_key\_arns](#input\_plan\_kms\_key\_arns) | KMS key ARNs the plan role may decrypt and generate data keys with (an SSE-KMS state bucket needs both to write a lock file), e.g. the state bucket's key or the key of a secret in `plan_secret_arns`. | `list(string)` | `[]` | no |
 | <a name="input_plan_role_name"></a> [plan\_role\_name](#input\_plan\_role\_name) | Name of the read-only plan IAM Role | `string` | `"github_actions_plan"` | no |
 | <a name="input_plan_secret_arns"></a> [plan\_secret\_arns](#input\_plan\_secret\_arns) | Secrets Manager secret ARNs whose values the plan has to read (ReadOnlyAccess does not include secretsmanager:GetSecretValue). | `list(string)` | `[]` | no |

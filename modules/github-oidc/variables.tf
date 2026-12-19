@@ -10,6 +10,12 @@ variable "allowed_subjects" {
   default     = null
 }
 
+variable "job_workflow_refs" {
+  type        = list(string)
+  description = "Exact OIDC `job_workflow_ref` values for the apply role (StringEquals). Null omits the workflow check."
+  default     = null
+}
+
 variable "managed_policy_arns" {
   type        = list(any)
   description = "IAM Managed Policy ARNs to be attached to the created IAM Role"
@@ -49,6 +55,12 @@ variable "plan_role_name" {
 variable "plan_allowed_subjects" {
   type        = list(string)
   description = "Exact OIDC `sub` claims allowed to assume the plan role, matched with StringEquals. Defaults to the repository's pull requests and default branch."
+  default     = null
+}
+
+variable "plan_job_workflow_refs" {
+  type        = list(string)
+  description = "OIDC `job_workflow_ref` patterns for the plan role (StringLike). Null omits the workflow check."
   default     = null
 }
 
