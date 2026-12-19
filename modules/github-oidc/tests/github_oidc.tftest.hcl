@@ -140,6 +140,108 @@ run "plan_role_trusts_pull_requests_and_the_default_branch" {
   }
 }
 
+run "null_workflow_refs_keep_both_trust_conditions" {
+  command = apply
+
+  variables {
+    enable_plan_role       = true
+    job_workflow_refs      = null
+    plan_job_workflow_refs = null
+  }
+
+  assert {
+    condition = alltrue([
+      for policy in [aws_iam_role.github_actions.assume_role_policy, aws_iam_role.plan[0].assume_role_policy] :
+      keys(jsondecode(policy).Statement[0].Condition) == ["StringEquals"] &&
+      keys(jsondecode(policy).Statement[0].Condition.StringEquals) == ["token.actions.githubusercontent.com:aud", "token.actions.githubusercontent.com:sub"]
+    ])
+    error_message = "With null workflow refs both roles must check only audience and subject with StringEquals."
+  }
+}
+
+run "restricts_each_role_to_its_own_workflows" {
+  command = apply
+
+  variables {
+    enable_plan_role = true
+    job_workflow_refs = [
+      "example-org/example-repo/.github/workflows/apply.yml@refs/heads/master",
+      "example-org/example-repo/.github/workflows/release.yml@refs/heads/master",
+    ]
+    plan_job_workflow_refs = ["example-org/example-repo/.github/workflows/plan.yml@refs/pull/*/merge"]
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.github_actions.assume_role_policy).Statement[0].Condition == {
+      StringEquals = {
+        "token.actions.githubusercontent.com:aud"              = "sts.amazonaws.com"
+        "token.actions.githubusercontent.com:sub"              = ["repo:example-org/example-repo:ref:refs/heads/master"]
+        "token.actions.githubusercontent.com:job_workflow_ref" = [for ref in var.job_workflow_refs : ref]
+      }
+    }
+    error_message = "The apply role must match the workflow refs, audience and subject exactly."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.plan[0].assume_role_policy).Statement[0].Condition == {
+      StringEquals = {
+        "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+        "token.actions.githubusercontent.com:sub" = ["repo:example-org/example-repo:pull_request", "repo:example-org/example-repo:ref:refs/heads/master"]
+      }
+      StringLike = {
+        "token.actions.githubusercontent.com:job_workflow_ref" = [for ref in var.plan_job_workflow_refs : ref]
+      }
+    }
+    error_message = "Only the plan workflow refs may use StringLike. Audience and subjects must still match exactly."
+  }
+}
+
+run "rejects_empty_workflow_lists" {
+  command = plan
+
+  variables {
+    job_workflow_refs      = []
+    plan_job_workflow_refs = []
+  }
+
+  expect_failures = [var.job_workflow_refs, var.plan_job_workflow_refs]
+}
+
+run "rejects_workflow_paths_without_refs" {
+  command = plan
+
+  variables {
+    job_workflow_refs      = ["example-org/example-repo/.github/workflows/apply.yml"]
+    plan_job_workflow_refs = ["example-org/example-repo/.github/workflows/plan.yml"]
+  }
+
+  expect_failures = [var.job_workflow_refs, var.plan_job_workflow_refs]
+}
+
+run "rejects_wildcards_in_apply_refs" {
+  command = plan
+
+  variables {
+    job_workflow_refs = [
+      "example-org/example-repo/.github/workflows/apply.yml@refs/heads/main",
+      "example-org/example-repo/.github/workflows/apply.yml@refs/heads/*",
+    ]
+  }
+
+  expect_failures = [var.job_workflow_refs]
+}
+
+run "rejects_apply_question_mark_and_plan_leading_star" {
+  command = plan
+
+  variables {
+    job_workflow_refs      = ["example-org/example-repo/.github/workflows/apply.yml@refs/heads/v?"]
+    plan_job_workflow_refs = ["*/.github/workflows/plan.yml@refs/pull/*/merge"]
+  }
+
+  expect_failures = [var.job_workflow_refs, var.plan_job_workflow_refs]
+}
+
 run "plan_role_reads_state_and_named_secrets_only" {
   command = apply
 
