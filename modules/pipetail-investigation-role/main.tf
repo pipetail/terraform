@@ -174,7 +174,7 @@ resource "aws_iam_role" "investigation" {
 
 resource "aws_iam_role_policy" "investigation_reads" {
   #checkov:skip=CKV_AWS_355:Investigations cover inventory and logs across the account
-  name = "PipetailInvestigationReads"
+  name = "PipetailInvestigationDenyDataReads"
   role = aws_iam_role.investigation.id
 
   policy = jsonencode({

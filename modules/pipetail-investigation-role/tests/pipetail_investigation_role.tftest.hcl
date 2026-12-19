@@ -56,6 +56,11 @@ run "limits_investigation_reads" {
   command = apply
 
   assert {
+    condition     = aws_iam_role_policy.investigation_reads.name == "PipetailInvestigationDenyDataReads"
+    error_message = "Renaming the inline policy can remove the deny before ReadOnlyAccess detaches during an upgrade."
+  }
+
+  assert {
     condition     = aws_iam_role_policy.investigation_reads.role == aws_iam_role.investigation.id
     error_message = "Attach the inline policy to the investigation role."
   }
