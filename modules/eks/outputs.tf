@@ -1,6 +1,11 @@
 output "endpoint" {
   value       = module.eks.cluster_endpoint
   description = "EKS cluster endpoint"
+
+  precondition {
+    condition     = !var.endpoint_public_access || length(var.endpoint_public_access_cidrs) > 0
+    error_message = "Set endpoint_public_access_cidrs to at least one allowed CIDR when enabling public access."
+  }
 }
 
 output "oidc_provider_arn" {
