@@ -29,6 +29,7 @@ policy unchanged. A token without the claim cannot assume a role that requires i
 
 The apply role matches the entire workflow path and ref with `StringEquals`. The plan role
 uses `StringLike` so a single workflow file can handle different pull request numbers.
+A plan pattern that matches every workflow in the repository makes the workflow check a no-op.
 For a reusable workflow, use the called workflow's path and ref.
 
 ```hcl

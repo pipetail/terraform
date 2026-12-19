@@ -196,6 +196,52 @@ run "restricts_each_role_to_its_own_workflows" {
   }
 }
 
+run "rejects_empty_workflow_lists" {
+  command = plan
+
+  variables {
+    job_workflow_refs      = []
+    plan_job_workflow_refs = []
+  }
+
+  expect_failures = [var.job_workflow_refs, var.plan_job_workflow_refs]
+}
+
+run "rejects_workflow_paths_without_refs" {
+  command = plan
+
+  variables {
+    job_workflow_refs      = ["example-org/example-repo/.github/workflows/apply.yml"]
+    plan_job_workflow_refs = ["example-org/example-repo/.github/workflows/plan.yml"]
+  }
+
+  expect_failures = [var.job_workflow_refs, var.plan_job_workflow_refs]
+}
+
+run "rejects_wildcards_in_apply_refs" {
+  command = plan
+
+  variables {
+    job_workflow_refs = [
+      "example-org/example-repo/.github/workflows/apply.yml@refs/heads/main",
+      "example-org/example-repo/.github/workflows/apply.yml@refs/heads/*",
+    ]
+  }
+
+  expect_failures = [var.job_workflow_refs]
+}
+
+run "rejects_apply_question_mark_and_plan_leading_star" {
+  command = plan
+
+  variables {
+    job_workflow_refs      = ["example-org/example-repo/.github/workflows/apply.yml@refs/heads/v?"]
+    plan_job_workflow_refs = ["*/.github/workflows/plan.yml@refs/pull/*/merge"]
+  }
+
+  expect_failures = [var.job_workflow_refs, var.plan_job_workflow_refs]
+}
+
 run "plan_role_reads_state_and_named_secrets_only" {
   command = apply
 
