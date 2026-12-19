@@ -112,6 +112,16 @@ variables {
   ]
 }
 
+run "rejects_cidrs_without_public_access" {
+  command = plan
+
+  variables {
+    endpoint_public_access_cidrs = ["10.0.0.0/16"]
+  }
+
+  expect_failures = [output.endpoint]
+}
+
 run "rejects_a_worker_ami_id_that_is_not_an_ami" {
   command = plan
 

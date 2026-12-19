@@ -7,7 +7,9 @@ EBS CSI controller its own IRSA role, and encrypts Kubernetes secrets with the K
 `secrets_encryption_kms_key_arn`. Access uses EKS access entries and gives the identity that applies
 Terraform cluster admin. The API endpoint is private by default. Before upgrading, make sure
 administrators and CI can reach the private endpoint, or set `endpoint_public_access = true`
-and list their IPv4 egress ranges in `endpoint_public_access_cidrs`. Nodes retain private access.
+and list their IPv4 egress ranges in `endpoint_public_access_cidrs`. If a CIDR list is already
+configured, explicitly enable public access or remove the list for private access only.
+Nodes retain private access.
 
 ## Usage
 

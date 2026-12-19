@@ -1,4 +1,5 @@
 module "eks" {
+  // Applying helm_release.traefik requires a private route to the API or endpoint_public_access with the applier's egress CIDRs.
   source = "../../modules/eks"
 
   name                  = "${var.name_prefix}-prod"

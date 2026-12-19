@@ -1,7 +1,7 @@
 locals {
   endpoint = {
     private = true
-    public  = var.endpoint_public_access && length(var.endpoint_public_access_cidrs) > 0
+    public  = var.endpoint_public_access
     cidrs   = var.endpoint_public_access ? var.endpoint_public_access_cidrs : null
   }
 
