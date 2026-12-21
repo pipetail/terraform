@@ -24,6 +24,17 @@ mock_provider "aws" {
     }
   }
 
+  override_data {
+    target = data.aws_region.current
+    values = { region = "eu-central-1" }
+  }
+
+  mock_resource "aws_kms_key" {
+    defaults = {
+      arn = "arn:aws:kms:eu-central-1:123456789012:key/00000000-0000-0000-0000-000000000001"
+    }
+  }
+
   mock_resource "aws_lambda_function" {
     defaults = {
       arn = "arn:aws:lambda:eu-central-1:123456789012:function:aws-events-to-slack"
@@ -223,6 +234,7 @@ run "secondary_region_instance_skips_global_resources" {
   command = plan
 
   variables {
+    name                            = "secondary"
     create_account_global_resources = false
     health_detail_types             = []
     health_event_categories         = ["issue", "scheduledChange"]
@@ -236,6 +248,21 @@ run "secondary_region_instance_skips_global_resources" {
       length(aws_lambda_permission.sns_budget_alerts) == 0,
     ])
     error_message = "create_account_global_resources = false must skip the daily check, budgets topic and anomaly monitor."
+  }
+
+  assert {
+    condition     = aws_kms_alias.notifications.name == "alias/secondary-notifications" && aws_kms_alias.notifications.target_key_id == aws_kms_key.notifications.key_id
+    error_message = "The key alias must identify this module instance."
+  }
+
+  assert {
+    condition     = one([for s in jsondecode(aws_kms_key.notifications.policy).Statement : s.Principal.Service if s.Sid == "AllowPublishers"]) == ["cloudwatch.amazonaws.com"]
+    error_message = "Disabled publishers must have no key permissions."
+  }
+
+  assert {
+    condition     = toset([for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Sid]) == toset(["Logs", "ReadSlackSecret"])
+    error_message = "Secondary instances must have no scheduled check permissions."
   }
 
   assert {
@@ -257,6 +284,14 @@ run "secondary_region_instance_skips_global_resources" {
 run "optional_sources_and_name_overrides" {
   command = plan
 
+  assert {
+    condition = alltrue([
+      for id in [aws_sns_topic.budgets[0].kms_master_key_id, aws_sns_topic.lambda_alerts.kms_master_key_id, aws_sns_topic.db_monitoring[0].kms_master_key_id] :
+      id == "arn:aws:kms:eu-central-1:123456789012:key/00000000-0000-0000-0000-000000000001"
+    ])
+    error_message = "All three notification topics must use the module key."
+  }
+
   variables {
     cloudtrail_enabled       = true
     rds_monitoring_enabled   = true
@@ -264,6 +299,27 @@ run "optional_sources_and_name_overrides" {
     resource_names = {
       budgets_topic = "legacy-budgets"
     }
+  }
+
+  assert {
+    condition = aws_kms_key.notifications.enable_key_rotation && toset(one([
+      for s in jsondecode(aws_kms_key.notifications.policy).Statement :
+      s.Condition.StringEquals["kms:EncryptionContext:aws:sns:topicArn"]
+      if try(s.Principal.Service == "sns.amazonaws.com", false)
+      ])) == toset([
+      "arn:aws:sns:eu-central-1:123456789012:legacy-budgets",
+      "arn:aws:sns:eu-central-1:123456789012:aws-events-to-slack-error-alerts",
+      "arn:aws:sns:eu-central-1:123456789012:aws-events-to-slack-db-monitoring",
+    ])
+    error_message = "SNS key access must follow enabled topics and name overrides."
+  }
+
+  assert {
+    condition = toset(one([
+      for s in jsondecode(aws_kms_key.notifications.policy).Statement : s.Principal.Service
+      if try(s.Condition == { StringEquals = { "aws:SourceAccount" = "123456789012" } } && s.Action == ["kms:GenerateDataKey*", "kms:Decrypt"], false)
+    ])) == toset(["cloudwatch.amazonaws.com", "budgets.amazonaws.com", "costalerts.amazonaws.com", "events.rds.amazonaws.com"])
+    error_message = "Service publishers must use an account condition without an SNS encryption context."
   }
 
   assert {
@@ -375,4 +431,56 @@ run "rejects_unverified_package_major" {
   }
 
   expect_failures = [var.lambda_version]
+}
+
+run "global_policy_fits_role_limit" {
+  command = plan
+
+  variables {
+    regions                   = "af-south-1,ap-east-1,ap-east-2,ap-northeast-1,ap-northeast-2,ap-northeast-3,ap-south-1,ap-south-2,ap-southeast-1,ap-southeast-2,ap-southeast-3,ap-southeast-4,ap-southeast-5,ap-southeast-6,ap-southeast-7,ca-central-1,ca-west-1,eu-central-1,eu-central-2,eu-north-1,eu-south-1,eu-south-2,eu-west-1,eu-west-2,eu-west-3,il-central-1,me-central-1,me-south-1,mx-central-1,sa-east-1,us-east-1,us-east-2,us-west-1,us-west-2"
+    slack_webhook_secret_arn  = format("arn:aws:secretsmanager:eu-central-1:123456789012:secret:%s-AbCdEf", join("", [for i in range(512) : "x"]))
+    slack_webhook_kms_key_arn = "arn:aws:kms:eu-central-1:123456789012:key/00000000-0000-0000-0000-000000000000"
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy.lambda.policy) <= 10240
+    error_message = "A global instance with a long secret name and customer managed key must fit the role policy limit."
+  }
+}
+
+run "regional_checks_follow_configured_regions" {
+  command = plan
+
+  variables {
+    regions = "eu-central-1, eu-west-1"
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Action if s.Resource == "*"] == [
+      ["acm:ListCertificates", "eks:ListClusters", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances", "rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters", "elasticache:DescribeUpdateActions"],
+      ["iam:ListUsers"]
+    ]
+    error_message = "Only the unfiltered inventory calls may use a wildcard."
+  }
+
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement :
+      s.Condition.StringEquals["aws:RequestedRegion"] == ["eu-central-1", "eu-west-1"]
+      if contains(["RegionalInventory", "ReadCertificates", "ReadClusters", "ReadCaches"], s.Sid)
+    ])
+    error_message = "Every regional check must be restricted to the configured regions."
+  }
+
+  assert {
+    condition = {
+      for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Sid => s.Resource
+      if contains(["ReadCertificates", "ReadClusters", "ReadCaches"], s.Sid)
+      } == {
+      ReadCertificates = "arn:aws:acm:*:123456789012:certificate/*"
+      ReadClusters     = "arn:aws:eks:*:123456789012:cluster/*"
+      ReadCaches       = ["arn:aws:elasticache:*:123456789012:cluster:*", "arn:aws:elasticache:*:123456789012:replicationgroup:*"]
+    }
+    error_message = "Resource ARNs must retain the account and resource types without expanding each region."
+  }
 }
