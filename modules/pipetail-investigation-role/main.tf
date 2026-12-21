@@ -1,142 +1,152 @@
 locals {
-  # Each name is checked against the AWS Service Authorization Reference. A name IAM
-  # does not know is accepted in a Deny and silently matches nothing, so a typo here
-  # leaves that read open.
-  denied_data_reads = [
-    # S3 object contents. HeadObject is authorized as s3:GetObject, so object
-    # metadata goes with it; ListBucket stays.
-    "s3:GetObject",
-    "s3:GetObjectTorrent",
-    "s3:GetObjectVersion",
-    "s3:GetObjectVersionForReplication",
-    "s3:GetObjectVersionTorrent",
-    "s3-object-lambda:GetObject",
-    "s3-object-lambda:GetObjectVersion",
-    "s3-outposts:GetObject",
-    "s3-outposts:GetObjectVersion",
-    "s3express:CreateSession",
-    "s3tables:GetTableData",
-    "s3vectors:GetVectors",
-    "s3vectors:QueryVectors",
-
-    # Parameter and secret values. ssm:DescribeParameters stays, so names and
-    # versions remain readable. ReadOnlyAccess grants no Secrets Manager value or
-    # KMS decrypt today; the Deny keeps a later managed-policy change from opening them.
-    "ssm:GetParameter",
-    "ssm:GetParameterHistory",
-    "ssm:GetParameters",
-    "ssm:GetParametersByPath",
-    "secretsmanager:BatchGetSecretValue",
-    "secretsmanager:GetSecretValue",
-    "kms:Decrypt",
-
-    # Configuration that carries environment variables and other values.
-    # lambda:ListFunctions, ecs:DescribeTaskDefinition, amplify:GetApp and
-    # amplify:ListBranches also return environment variables but cannot be denied
-    # without losing the inventory reads.
-    "amplify:GetBackendEnvironment",
-    "amplify:GetBranch",
-    "appconfig:GetConfiguration",
-    "appconfig:GetHostedConfigurationVersion",
-    "appconfig:GetLatestConfiguration",
-    "codebuild:BatchGetBuildBatches",
-    "codebuild:BatchGetBuilds",
-    "codebuild:BatchGetProjects",
-    "lambda:GetFunction",
-    "lambda:GetFunctionConfiguration",
-    "lambda:GetLayerVersion",
-
-    # EC2 reads that return passwords, console output or user data.
-    # ec2:DescribeLaunchTemplateVersions also returns user data but stays allowed for
-    # AMI and instance type questions.
-    "ec2:DescribeInstanceAttribute",
-    "ec2:GetConsoleOutput",
-    "ec2:GetConsoleScreenshot",
-    "ec2:GetLaunchTemplateData",
-    "ec2:GetPasswordData",
-
-    # Database and table data.
-    "athena:GetQueryResults",
-    "athena:GetQueryResultsStream",
-    "cassandra:Select",
-    "dax:BatchGetItem",
-    "dax:GetItem",
-    "dax:Query",
-    "dax:Scan",
-    "dynamodb:BatchGetItem",
-    "dynamodb:GetItem",
-    "dynamodb:GetRecords",
-    "dynamodb:PartiQLSelect",
-    "dynamodb:Query",
-    "dynamodb:ReadDataForReplication",
-    "dynamodb:Scan",
-    "dynamodb:SearchVectors",
-    "es:ESHttpGet",
-    "es:ESHttpHead",
-    "qldb:GetBlock",
-    "qldb:GetRevision",
-    "rds-data:BatchExecuteStatement",
-    "rds-data:ExecuteSql",
-    "rds-data:ExecuteStatement",
-    "rds-db:connect",
-    "redshift-data:GetStatementResult",
-
-    # Message payloads. sqs:ReceiveMessage also hides the message from its
-    # consumers for the visibility timeout.
-    "kinesis:GetRecords",
-    "kinesisvideo:GetClip",
-    "kinesisvideo:GetDASHStreamingSessionURL",
-    "kinesisvideo:GetHLSStreamingSessionURL",
-    "kinesisvideo:GetImages",
-    "kinesisvideo:GetMedia",
-    "kinesisvideo:GetMediaForFragmentList",
-    "sqs:ReceiveMessage",
-    "states:DescribeExecution",
-    "states:GetExecutionHistory",
-
-    # Container images and source code.
-    "codecommit:GetBlob",
-    "codecommit:GetFile",
-    "codecommit:GetFolder",
-    "codecommit:GitPull",
-    "ecr:BatchGetImage",
-    "ecr:GetAuthorizationToken",
-    "ecr:GetDownloadUrlForLayer",
-    "ecr-public:GetAuthorizationToken",
-
-    # End-user records.
-    "cognito-idp:AdminGetDevice",
-    "cognito-idp:AdminGetUser",
-    "cognito-idp:AdminListDevices",
-    "cognito-idp:AdminListUserAuthEvents",
-    "cognito-idp:ListUsers",
-    "cognito-idp:ListUsersInGroup",
-
-    # Knowledge base and agent memory content.
-    "bedrock:AgenticRetrieveStream",
-    "bedrock:GetAgentMemory",
-    "bedrock:GetDocumentContent",
-    "bedrock:Retrieve",
-    "bedrock-agentcore:GetEvent",
-    "bedrock-agentcore:GetMemoryRecord",
-    "bedrock-agentcore:ListEvents",
-    "bedrock-agentcore:ListMemoryRecords",
-    "bedrock-agentcore:RetrieveMemoryRecords",
+  investigation_reads = [
+    "acm:DescribeCertificate",
+    "acm:ListCertificates",
+    "appconfig:ListApplications",
+    "appconfig:ListEnvironments",
+    "appconfig:ListConfigurationProfiles",
+    "athena:ListWorkGroups",
+    "athena:ListDataCatalogs",
+    "autoscaling:DescribeAutoScalingGroups",
+    "autoscaling:DescribeScalingActivities",
+    "bedrock:ListAgents",
+    "bedrock:ListKnowledgeBases",
+    "bedrock-agentcore:ListMemories",
+    "cloudfront:ListCachePolicies",
+    "cloudfront:ListDistributionsByCachePolicyId",
+    "cloudfront:ListInvalidations",
+    "cloudtrail:DescribeTrails",
+    "cloudtrail:GetTrailStatus",
+    "cloudtrail:LookupEvents",
+    "cloudwatch:DescribeAlarms",
+    "cloudwatch:GetMetricData",
+    "cloudwatch:GetMetricStatistics",
+    "cloudwatch:ListMetrics",
+    "cloudwatch:DescribeAlarmHistory",
+    "codebuild:ListProjects",
+    "codebuild:ListBuildsForProject",
+    "codecommit:ListRepositories",
+    "cognito-idp:ListUserPools",
+    "dax:DescribeClusters",
+    "dynamodb:DescribeTable",
+    "dynamodb:DescribeTimeToLive",
+    "dynamodb:ListTables",
+    "ec2:DescribeAddresses",
+    "ec2:DescribeAvailabilityZones",
+    "ec2:DescribeImages",
+    "ec2:DescribeInstances",
+    "ec2:DescribeInstanceStatus",
+    "ec2:DescribeInstanceTypes",
+    "ec2:DescribeLaunchTemplates",
+    "ec2:DescribeNatGateways",
+    "ec2:DescribeNetworkAcls",
+    "ec2:DescribeNetworkInterfaces",
+    "ec2:DescribeRegions",
+    "ec2:DescribeRouteTables",
+    "ec2:DescribeSecurityGroups",
+    "ec2:DescribeSnapshots",
+    "ec2:DescribeSubnets",
+    "ec2:DescribeVolumes",
+    "ec2:DescribeVolumeStatus",
+    "ec2:DescribeVpcs",
+    "ec2:DescribeVpcEndpoints",
+    "ecr:DescribeImages",
+    "ecr:DescribeRepositories",
+    "ecr:ListImages",
+    "ecr-public:DescribeRepositories",
+    "ecs:DescribeClusters",
+    "ecs:DescribeServices",
+    "ecs:ListClusters",
+    "ecs:ListServices",
+    "ecs:ListTasks",
+    "ecs:ListTaskDefinitions",
+    "eks:DescribeCluster",
+    "eks:DescribeNodegroup",
+    "eks:ListClusters",
+    "eks:ListNodegroups",
+    "elasticache:DescribeCacheClusters",
+    "elasticache:DescribeReplicationGroups",
+    "elasticloadbalancing:DescribeLoadBalancers",
+    "elasticloadbalancing:DescribeListeners",
+    "elasticloadbalancing:DescribeTargetGroups",
+    "elasticloadbalancing:DescribeTargetHealth",
+    "elasticloadbalancing:DescribeLoadBalancerAttributes",
+    "elasticloadbalancing:DescribeTargetGroupAttributes",
+    "elasticloadbalancing:DescribeListenerAttributes",
+    "es:DescribeDomain",
+    "es:ListDomainNames",
+    "events:ListRules",
+    "events:ListEventBuses",
+    "health:DescribeEvents",
+    "iam:GetRole",
+    "iam:GetRolePolicy",
+    "iam:GetPolicy",
+    "iam:GetPolicyVersion",
+    "iam:ListAttachedRolePolicies",
+    "iam:ListRolePolicies",
+    "iam:ListRoles",
+    "kinesis:DescribeStreamSummary",
+    "kinesis:ListStreams",
+    "kinesisvideo:DescribeStream",
+    "kinesisvideo:ListStreams",
+    "kms:DescribeKey",
+    "kms:ListAliases",
+    "kms:ListKeys",
+    "lambda:ListAliases",
+    "lambda:ListLayers",
+    "lambda:GetAccountSettings",
+    "lambda:GetFunctionConcurrency",
+    "lambda:ListEventSourceMappings",
+    "logs:DescribeLogGroups",
+    "logs:DescribeLogStreams",
+    "logs:FilterLogEvents",
+    "logs:GetLogEvents",
+    "logs:GetQueryResults",
+    "logs:StartQuery",
+    "logs:StopQuery",
+    "rds:DescribeDBClusters",
+    "rds:DescribeDBInstances",
+    "rds:DescribeDBSnapshots",
+    "rds:DescribeEvents",
+    "redshift:DescribeClusters",
+    "route53:ListHostedZones",
+    "route53:ListResourceRecordSets",
+    "s3:GetBucketLocation",
+    "s3:GetBucketVersioning",
+    "s3:GetEncryptionConfiguration",
+    "s3:GetBucketPublicAccessBlock",
+    "s3:ListAllMyBuckets",
+    "s3:ListBucket",
+    "s3-outposts:ListOutpostsWithS3",
+    "s3express:ListAllMyDirectoryBuckets",
+    "s3tables:ListTableBuckets",
+    "s3tables:ListTables",
+    "s3vectors:ListVectorBuckets",
+    "s3vectors:ListIndexes",
+    "secretsmanager:DescribeSecret",
+    "secretsmanager:ListSecrets",
+    "secretsmanager:ListSecretVersionIds",
+    "sns:GetTopicAttributes",
+    "sns:ListTopics",
+    "sqs:GetQueueAttributes",
+    "sqs:GetQueueUrl",
+    "sqs:ListQueues",
+    "ssm:DescribeInstanceInformation",
+    "ssm:DescribeParameters",
+    "states:ListStateMachines",
+    "states:ListExecutions",
+    "tag:GetResources",
   ]
 
-  # ReadOnlyAccess grants none of these today.
-  denied_escalation = [
-    "eks:AccessKubernetesApi",
-    "ssm:SendCommand",
-    "ssm:StartSession",
-    "sts:AssumeRole",
-    "sts:GetFederationToken",
+  api_collections = [
+    "arn:aws:apigateway:*::/apis",
+    "arn:aws:apigateway:*::/restapis",
   ]
 }
 
 resource "aws_iam_role" "investigation" {
   name                 = var.role_name
-  description          = "Read-only role pipetail assumes to investigate this account, without access to stored data"
+  description          = "Read-only role pipetail assumes to investigate this account, through inventory, metrics and logs"
   max_session_duration = 3600
 
   # The session name condition makes every call show up in CloudTrail under
@@ -162,45 +172,38 @@ resource "aws_iam_role" "investigation" {
   tags = var.tags
 }
 
-resource "aws_iam_role_policy_attachment" "read_only" {
-  role       = aws_iam_role.investigation.name
-  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
-}
-
-resource "aws_iam_role_policy" "deny_data_reads" {
+resource "aws_iam_role_policy" "investigation_reads" {
+  #checkov:skip=CKV_AWS_355:Investigations cover inventory and logs across the account
   name = "PipetailInvestigationDenyDataReads"
   role = aws_iam_role.investigation.id
 
-  # An explicit Deny wins over the Allow in ReadOnlyAccess. AWS adds actions to
-  # ReadOnlyAccess over time, so a new data read stays allowed until it is listed here.
-  # CloudWatch Logs reads are not denied: they are the main input of an investigation.
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "DenyDataReads"
-        Effect   = "Deny"
-        Action   = local.denied_data_reads
+        Sid      = "InvestigationReads"
+        Effect   = "Allow"
+        Action   = local.investigation_reads
         Resource = "*"
       },
       {
-        Sid      = "DenyEscalation"
-        Effect   = "Deny"
-        Action   = local.denied_escalation
-        Resource = "*"
+        Sid      = "ListApis"
+        Effect   = "Allow"
+        Action   = ["apigateway:GET"]
+        Resource = local.api_collections
       },
       {
-        # API Gateway authorizes reads by HTTP verb and path. GET on /apikeys and on
-        # a usage plan's /keys returns the key values.
-        Sid    = "DenyApiKeyReads"
-        Effect = "Deny"
-        Action = "apigateway:GET"
-        Resource = [
-          "arn:aws:apigateway:*::/apikeys",
-          "arn:aws:apigateway:*::/apikeys/*",
-          "arn:aws:apigateway:*::/usageplans/*/keys",
-          "arn:aws:apigateway:*::/usageplans/*/keys/*",
-        ]
+        # Resource policies can grant the role access independently.
+        Sid       = "DenyOtherActions"
+        Effect    = "Deny"
+        NotAction = concat(local.investigation_reads, ["apigateway:GET"])
+        Resource  = "*"
+      },
+      {
+        Sid         = "DenyOtherApiPaths"
+        Effect      = "Deny"
+        Action      = ["apigateway:GET"]
+        NotResource = local.api_collections
       }
     ]
   })
