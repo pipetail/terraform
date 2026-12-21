@@ -17,7 +17,7 @@ sensitive data. Redact sensitive values before logging them.
 
 ```hcl
 module "pipetail_investigation_role" {
-  source = "github.com/pipetail/terraform//modules/pipetail-investigation-role?ref=pipetail-investigation-role-v1.0.0"
+  source = "github.com/pipetail/terraform//modules/pipetail-investigation-role?ref=pipetail-investigation-role-v2.0.0"
 }
 ```
 
