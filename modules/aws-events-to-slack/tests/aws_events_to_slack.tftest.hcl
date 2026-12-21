@@ -24,13 +24,6 @@ mock_provider "aws" {
     }
   }
 
-  override_data {
-    target = data.aws_secretsmanager_secret_version.slack_webhook
-    values = {
-      secret_string = "{\"WEBHOOK_URL\":\"https://example.com/webhook\",\"ROTATED_URL\":\"https://example.com/rotated\",\"SLACK_BOT_TOKEN\":\"example-bot-token\"}"
-    }
-  }
-
   mock_resource "aws_lambda_function" {
     defaults = {
       arn = "arn:aws:lambda:eu-central-1:123456789012:function:aws-events-to-slack"
@@ -85,7 +78,7 @@ override_resource {
 }
 
 variables {
-  lambda_version           = "1.2.3"
+  lambda_version           = "2.0.0"
   account_name             = "example-account"
   regions                  = "eu-central-1"
   slack_channel            = "C0123456789"
@@ -96,7 +89,7 @@ run "deploys_the_pinned_release_package" {
   command = plan
 
   assert {
-    condition     = data.http.lambda_package_hash.url == "https://github.com/pipetail/terraform/releases/download/aws-events-to-slack-v1.2.3/aws-events-to-slack-1.2.3.zip.b64sha256"
+    condition     = data.http.lambda_package_hash.url == "https://github.com/pipetail/terraform/releases/download/aws-events-to-slack-v2.0.0/aws-events-to-slack-2.0.0.zip.b64sha256"
     error_message = "The package hash must be read from the release asset of lambda_version."
   }
 
@@ -106,7 +99,7 @@ run "deploys_the_pinned_release_package" {
   }
 
   assert {
-    condition     = endswith(aws_lambda_function.this.filename, "/.artifacts/aws-events-to-slack-1.2.3.zip")
+    condition     = endswith(aws_lambda_function.this.filename, "/.artifacts/aws-events-to-slack-2.0.0.zip")
     error_message = "The function must deploy the zip downloaded for lambda_version."
   }
 
@@ -116,13 +109,28 @@ run "deploys_the_pinned_release_package" {
   }
 
   assert {
-    condition     = null_resource.lambda_package.triggers.version == "1.2.3"
+    condition     = null_resource.lambda_package.triggers.version == "2.0.0"
     error_message = "The download must be keyed on lambda_version so a bump fetches the new package."
   }
 
   assert {
-    condition     = aws_lambda_function.this.environment[0].variables.SLACK_WEBHOOK_URL == "https://example.com/webhook" && aws_lambda_function.this.environment[0].variables.SLACK_BOT_TOKEN == "example-bot-token"
-    error_message = "The Slack credentials must come from the secret's WEBHOOK_URL and SLACK_BOT_TOKEN keys."
+    condition = alltrue([
+      lookup(aws_lambda_function.this.environment[0].variables, "SLACK_SECRET_ARN", "") == var.slack_webhook_secret_arn,
+      lookup(aws_lambda_function.this.environment[0].variables, "SLACK_WEBHOOK_SECRET_KEY", "") == "WEBHOOK_URL",
+      !contains(keys(aws_lambda_function.this.environment[0].variables), "SLACK_WEBHOOK_URL"),
+      !contains(keys(aws_lambda_function.this.environment[0].variables), "SLACK_BOT_TOKEN"),
+    ])
+    error_message = "Only the secret ARN and webhook field name may reach the environment."
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s if contains(s.Action, "secretsmanager:GetSecretValue") || contains(s.Action, "kms:Decrypt")] == [{
+      Sid      = "ReadSlackSecret"
+      Effect   = "Allow"
+      Action   = ["secretsmanager:GetSecretValue"]
+      Resource = var.slack_webhook_secret_arn
+    }]
+    error_message = "The default role must read only the named secret without a KMS grant."
   }
 
   assert {
@@ -131,7 +139,7 @@ run "deploys_the_pinned_release_package" {
   }
 
   assert {
-    condition     = aws_lambda_function.this.tags.ModuleVersion == "1.2.3" && aws_lambda_function.this.tags.FeatureGlobal == "true"
+    condition     = aws_lambda_function.this.tags.ModuleVersion == "2.0.0" && aws_lambda_function.this.tags.FeatureGlobal == "true"
     error_message = "The marker tags the portal reads must report the deployed version and enabled features."
   }
 }
@@ -147,7 +155,7 @@ run "lambda_role_is_read_only_outside_its_log_group" {
   assert {
     condition = alltrue([
       for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Resource == "${aws_cloudwatch_log_group.lambda.arn}:*"
-      if s.Resource != "*" && s.Sid != "ReadBudgets"
+      if s.Sid == "Logs"
     ])
     error_message = "Log writes must be scoped to the function's own log group."
   }
@@ -279,7 +287,7 @@ run "optional_sources_and_name_overrides" {
   }
 
   assert {
-    condition     = aws_lambda_function.this.environment[0].variables.SLACK_WEBHOOK_URL == "https://example.com/rotated"
+    condition     = aws_lambda_function.this.environment[0].variables.SLACK_WEBHOOK_SECRET_KEY == "ROTATED_URL"
     error_message = "slack_webhook_secret_key must select which secret key holds the webhook URL."
   }
 }
@@ -314,4 +322,57 @@ run "rejects_an_ignored_action_that_would_split_the_list" {
   }
 
   expect_failures = [var.rds_maintenance_ignored_actions]
+}
+
+run "decrypts_only_the_slack_secret" {
+  command = plan
+
+  variables {
+    slack_webhook_kms_key_arn = "arn:aws:kms:eu-central-1:123456789012:key/00000000-0000-0000-0000-000000000000"
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s if s.Sid == "DecryptSlackSecret"] == [{
+      Sid      = "DecryptSlackSecret"
+      Effect   = "Allow"
+      Action   = ["kms:Decrypt"]
+      Resource = var.slack_webhook_kms_key_arn
+      Condition = {
+        StringEquals = {
+          "kms:EncryptionContext:SecretARN" = var.slack_webhook_secret_arn
+        }
+      }
+    }]
+    error_message = "Decryption must require both the specified key and the secret ARN."
+  }
+}
+
+run "rejects_partial_secret_arn" {
+  command = plan
+
+  variables {
+    slack_webhook_secret_arn = "arn:aws:secretsmanager:eu-central-1:123456789012:secret:example"
+  }
+
+  expect_failures = [var.slack_webhook_secret_arn]
+}
+
+run "rejects_legacy_lambda_package" {
+  command = plan
+
+  variables {
+    lambda_version = "1.12.2"
+  }
+
+  expect_failures = [var.lambda_version]
+}
+
+run "rejects_unverified_package_major" {
+  command = plan
+
+  variables {
+    lambda_version = "3.0.0"
+  }
+
+  expect_failures = [var.lambda_version]
 }

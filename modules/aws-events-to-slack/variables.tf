@@ -7,6 +7,11 @@ variable "name" {
 variable "lambda_version" {
   description = "Version of the published aws-events-to-slack Lambda package to deploy. Resolves to the GitHub release asset aws-events-to-slack-<version>.zip from tag aws-events-to-slack-v<version>."
   type        = string
+
+  validation {
+    condition     = can(regex("^2[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$", var.lambda_version))
+    error_message = "Use an aws-events-to-slack 2.x.y package. Version 1 cannot read the Slack secret ARN."
+  }
 }
 
 # name is ForceNew on all of these, and replacing an SNS topic silently drops
@@ -46,6 +51,22 @@ variable "slack_channel" {
 variable "slack_webhook_secret_arn" {
   description = "ARN of an externally-managed Secrets Manager secret holding the webhook URL and optionally a SLACK_BOT_TOKEN key"
   type        = string
+
+  validation {
+    condition     = can(regex("^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]+-[A-Za-z0-9]{6}$", var.slack_webhook_secret_arn))
+    error_message = "Supply the full Secrets Manager ARN including its six-character suffix."
+  }
+}
+
+variable "slack_webhook_kms_key_arn" {
+  description = "Customer managed KMS key ARN for the Slack secret. Leave unset for the default Secrets Manager key."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.slack_webhook_kms_key_arn == null || can(regex("^arn:aws[a-z-]*:kms:[a-z0-9-]+:[0-9]{12}:key/[a-zA-Z0-9-]+$", var.slack_webhook_kms_key_arn))
+    error_message = "Supply the ARN of one KMS key."
+  }
 }
 
 variable "slack_webhook_secret_key" {

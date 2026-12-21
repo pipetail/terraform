@@ -27,6 +27,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Use a source checksum for plans before the Lambda release
+        run: |
+          version=$(jq -er .version src/aws-events-to-slack/package.json)
+          if git ls-remote --exit-code --tags origin "refs/tags/aws-events-to-slack-v$version" >/dev/null; then
+            exit 0
+          else
+            status=$?
+            if [ "$status" -ne 2 ]; then exit "$status"; fi
+          fi
+          cat > modules/aws-events-to-slack/plan_override.tf <<'EOF'
+          data "http" "lambda_package_hash" {
+            count = 0
+          }
+
+          resource "aws_lambda_function" "this" {
+            source_code_hash = filebase64sha256("${path.module}/../../src/aws-events-to-slack/index.mjs")
+          }
+          EOF
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:

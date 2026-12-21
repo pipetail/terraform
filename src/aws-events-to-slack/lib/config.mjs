@@ -1,5 +1,5 @@
-export const SLACK_WEBHOOK_URL = process.env.SLACK_WEBHOOK_URL;
-export const SLACK_BOT_TOKEN = process.env.SLACK_BOT_TOKEN;
+export const SLACK_SECRET_ARN = process.env.SLACK_SECRET_ARN;
+export const SLACK_WEBHOOK_SECRET_KEY = process.env.SLACK_WEBHOOK_SECRET_KEY;
 export const SLACK_CHANNEL = process.env.SLACK_CHANNEL;
 export const AWS_ACCOUNT_NAME = process.env.AWS_ACCOUNT_NAME;
 // Optional link shown in budget alerts pointing to where thresholds are configured.
