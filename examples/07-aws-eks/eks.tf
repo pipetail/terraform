@@ -7,6 +7,9 @@ data "aws_ssm_parameter" "bottlerocket_ami" {
 module "eks" {
   source = "../../modules/eks"
 
+  endpoint_public_access       = length(var.api_allowed_cidrs) > 0
+  endpoint_public_access_cidrs = var.api_allowed_cidrs
+
   name                  = var.name_prefix
   control_plane_subnets = module.vpc.private_subnets
   vpc_id                = module.vpc.vpc_id

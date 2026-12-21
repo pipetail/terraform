@@ -1,4 +1,10 @@
 locals {
+  endpoint = {
+    private = true
+    public  = var.endpoint_public_access
+    cidrs   = var.endpoint_public_access ? var.endpoint_public_access_cidrs : null
+  }
+
   default_tags = {
     "k8s.io/cluster-autoscaler/enabled"     = "true"
     "k8s.io/cluster-autoscaler/${var.name}" = "owned"
@@ -13,14 +19,9 @@ module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "21.30.2"
 
-  // Leaving endpoint_public_access_cidrs unset falls through to the upstream
-  // default of 0.0.0.0/0, i.e. the Kubernetes API is reachable from anywhere
-  // and any leaked credential mapped to an access entry is usable with no
-  // network control in front of it. Narrowing it needs the applier to have a
-  // stable egress address first — GitHub-hosted runners do not.
-  endpoint_private_access      = true
-  endpoint_public_access       = true
-  endpoint_public_access_cidrs = var.endpoint_public_access_cidrs
+  endpoint_private_access      = local.endpoint.private
+  endpoint_public_access       = local.endpoint.public
+  endpoint_public_access_cidrs = local.endpoint.cidrs
 
   authentication_mode                      = "API"
   enable_cluster_creator_admin_permissions = true
