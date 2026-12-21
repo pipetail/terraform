@@ -10,6 +10,19 @@ variable "allowed_subjects" {
   default     = null
 }
 
+variable "job_workflow_refs" {
+  type        = list(string)
+  description = "Exact OIDC `job_workflow_ref` values for the apply role (StringEquals). Null omits the workflow check."
+  default     = null
+
+  validation {
+    condition = var.job_workflow_refs == null ? true : length(var.job_workflow_refs) > 0 && alltrue([
+      for ref in var.job_workflow_refs : can(regex("^[^*?]+@[^*?]+$", ref))
+    ])
+    error_message = "Set job_workflow_refs to null or a non-empty list of workflow@ref values without * or ?."
+  }
+}
+
 variable "managed_policy_arns" {
   type        = list(any)
   description = "IAM Managed Policy ARNs to be attached to the created IAM Role"
@@ -50,6 +63,19 @@ variable "plan_allowed_subjects" {
   type        = list(string)
   description = "Exact OIDC `sub` claims allowed to assume the plan role, matched with StringEquals. Defaults to the repository's pull requests and default branch."
   default     = null
+}
+
+variable "plan_job_workflow_refs" {
+  type        = list(string)
+  description = "OIDC `job_workflow_ref` patterns for the plan role (StringLike). Null omits the workflow check."
+  default     = null
+
+  validation {
+    condition = var.plan_job_workflow_refs == null ? true : length(var.plan_job_workflow_refs) > 0 && alltrue([
+      for ref in var.plan_job_workflow_refs : can(regex("^[^*].*@.+$", ref))
+    ])
+    error_message = "Set plan_job_workflow_refs to null or a non-empty list of workflow@ref patterns that do not start with *."
+  }
 }
 
 variable "terraform_state_bucket_arns" {

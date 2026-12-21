@@ -139,10 +139,15 @@ resource "aws_iam_role" "github_actions" {
           // StringEquals, not StringLike: a pattern here is what lets any branch,
           // tag or PR of the repo mint credentials for this role. Subjects must be
           // enumerated exactly.
-          StringEquals = {
-            "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-            "token.actions.githubusercontent.com:sub" = local.allowed_subjects
-          }
+          StringEquals = merge(
+            {
+              "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+              "token.actions.githubusercontent.com:sub" = local.allowed_subjects
+            },
+            var.job_workflow_refs == null ? {} : {
+              "token.actions.githubusercontent.com:job_workflow_ref" = var.job_workflow_refs
+            },
+          )
         }
       }
     ]
@@ -172,12 +177,19 @@ resource "aws_iam_role" "plan" {
           Federated = local.oidc_provider_arn
         }
         Action = "sts:AssumeRoleWithWebIdentity"
-        Condition = {
-          StringEquals = {
-            "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-            "token.actions.githubusercontent.com:sub" = local.plan_allowed_subjects
-          }
-        }
+        Condition = merge(
+          {
+            StringEquals = {
+              "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+              "token.actions.githubusercontent.com:sub" = local.plan_allowed_subjects
+            }
+          },
+          var.plan_job_workflow_refs == null ? {} : {
+            StringLike = {
+              "token.actions.githubusercontent.com:job_workflow_ref" = var.plan_job_workflow_refs
+            }
+          },
+        )
       }
     ]
   })
