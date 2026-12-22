@@ -147,6 +147,9 @@ resource "aws_iam_role" "github_actions" {
             var.job_workflow_refs == null ? {} : {
               "token.actions.githubusercontent.com:job_workflow_ref" = var.job_workflow_refs
             },
+            var.workflow_names == null ? {} : {
+              "token.actions.githubusercontent.com:workflow" = var.workflow_names
+            },
           )
         }
       }
@@ -179,10 +182,15 @@ resource "aws_iam_role" "plan" {
         Action = "sts:AssumeRoleWithWebIdentity"
         Condition = merge(
           {
-            StringEquals = {
-              "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-              "token.actions.githubusercontent.com:sub" = local.plan_allowed_subjects
-            }
+            StringEquals = merge(
+              {
+                "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+                "token.actions.githubusercontent.com:sub" = local.plan_allowed_subjects
+              },
+              var.plan_workflow_names == null ? {} : {
+                "token.actions.githubusercontent.com:workflow" = var.plan_workflow_names
+              },
+            )
           },
           var.plan_job_workflow_refs == null ? {} : {
             StringLike = {

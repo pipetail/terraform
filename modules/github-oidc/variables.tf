@@ -23,6 +23,19 @@ variable "job_workflow_refs" {
   }
 }
 
+variable "workflow_names" {
+  type        = list(string)
+  description = "Names of the workflows allowed to assume the apply role, matched exactly with the OIDC `workflow` claim (StringEquals). Null omits the name check."
+  default     = null
+
+  validation {
+    condition = var.workflow_names == null ? true : length(var.workflow_names) > 0 && alltrue([
+      for name in var.workflow_names : try(length(trimspace(name)) > 0, false)
+    ])
+    error_message = "Set workflow_names to null or a non-empty list of workflow names."
+  }
+}
+
 variable "managed_policy_arns" {
   type        = list(any)
   description = "IAM Managed Policy ARNs to be attached to the created IAM Role"
@@ -75,6 +88,19 @@ variable "plan_job_workflow_refs" {
       for ref in var.plan_job_workflow_refs : can(regex("^[^*].*@.+$", ref))
     ])
     error_message = "Set plan_job_workflow_refs to null or a non-empty list of workflow@ref patterns that do not start with *."
+  }
+}
+
+variable "plan_workflow_names" {
+  type        = list(string)
+  description = "Names of the workflows allowed to assume the plan role, matched exactly with the OIDC `workflow` claim (StringEquals). Null omits the name check."
+  default     = null
+
+  validation {
+    condition = var.plan_workflow_names == null ? true : length(var.plan_workflow_names) > 0 && alltrue([
+      for name in var.plan_workflow_names : try(length(trimspace(name)) > 0, false)
+    ])
+    error_message = "Set plan_workflow_names to null or a non-empty list of workflow names."
   }
 }
 

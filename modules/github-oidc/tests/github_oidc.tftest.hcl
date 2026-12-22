@@ -242,6 +242,107 @@ run "rejects_apply_question_mark_and_plan_leading_star" {
   expect_failures = [var.job_workflow_refs, var.plan_job_workflow_refs]
 }
 
+run "null_workflow_names_keep_both_trust_conditions" {
+  command = apply
+
+  variables {
+    enable_plan_role    = true
+    workflow_names      = null
+    plan_workflow_names = null
+  }
+
+  assert {
+    condition = alltrue([
+      for policy in [aws_iam_role.github_actions.assume_role_policy, aws_iam_role.plan[0].assume_role_policy] :
+      keys(jsondecode(policy).Statement[0].Condition) == ["StringEquals"] &&
+      keys(jsondecode(policy).Statement[0].Condition.StringEquals) == ["token.actions.githubusercontent.com:aud", "token.actions.githubusercontent.com:sub"]
+    ])
+    error_message = "With null workflow names both roles must check only audience and subject with StringEquals."
+  }
+}
+
+run "restricts_each_role_to_its_own_workflow_names" {
+  command = apply
+
+  variables {
+    enable_plan_role    = true
+    workflow_names      = ["[terraform] apply", "release"]
+    plan_workflow_names = ["[terraform] plan"]
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.github_actions.assume_role_policy).Statement[0].Condition == {
+      StringEquals = {
+        "token.actions.githubusercontent.com:aud"      = "sts.amazonaws.com"
+        "token.actions.githubusercontent.com:sub"      = ["repo:example-org/example-repo:ref:refs/heads/master"]
+        "token.actions.githubusercontent.com:workflow" = [for name in var.workflow_names : name]
+      }
+    }
+    error_message = "The apply role must match its workflow names, audience and subject exactly."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.plan[0].assume_role_policy).Statement[0].Condition == {
+      StringEquals = {
+        "token.actions.githubusercontent.com:aud"      = "sts.amazonaws.com"
+        "token.actions.githubusercontent.com:sub"      = ["repo:example-org/example-repo:pull_request", "repo:example-org/example-repo:ref:refs/heads/master"]
+        "token.actions.githubusercontent.com:workflow" = [for name in var.plan_workflow_names : name]
+      }
+    }
+    error_message = "The plan role must match its workflow names, audience and subjects exactly."
+  }
+}
+
+run "requires_both_the_workflow_ref_and_the_name" {
+  command = apply
+
+  variables {
+    enable_plan_role       = true
+    job_workflow_refs      = ["example-org/example-repo/.github/workflows/apply.yml@refs/heads/master"]
+    workflow_names         = ["apply"]
+    plan_job_workflow_refs = ["example-org/example-repo/.github/workflows/plan.yml@refs/pull/*/merge"]
+    plan_workflow_names    = ["plan"]
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_iam_role.github_actions.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:job_workflow_ref"] == [for ref in var.job_workflow_refs : ref] &&
+      jsondecode(aws_iam_role.github_actions.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:workflow"] == [for name in var.workflow_names : name]
+    )
+    error_message = "The apply role must check the workflow ref and the workflow name together."
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_iam_role.plan[0].assume_role_policy).Statement[0].Condition.StringLike["token.actions.githubusercontent.com:job_workflow_ref"] == [for ref in var.plan_job_workflow_refs : ref] &&
+      jsondecode(aws_iam_role.plan[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:workflow"] == [for name in var.plan_workflow_names : name]
+    )
+    error_message = "The plan role must check the workflow ref and the workflow name together."
+  }
+}
+
+run "rejects_empty_workflow_name_lists" {
+  command = plan
+
+  variables {
+    workflow_names      = []
+    plan_workflow_names = []
+  }
+
+  expect_failures = [var.workflow_names, var.plan_workflow_names]
+}
+
+run "rejects_blank_workflow_names" {
+  command = plan
+
+  variables {
+    workflow_names      = ["apply", " "]
+    plan_workflow_names = [""]
+  }
+
+  expect_failures = [var.workflow_names, var.plan_workflow_names]
+}
+
 run "plan_role_reads_state_and_named_secrets_only" {
   command = apply
 

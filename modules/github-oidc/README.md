@@ -43,6 +43,22 @@ plan_job_workflow_refs = [
 ]
 ```
 
+GitHub documents `job_workflow_ref` for reusable workflows. For a job that a workflow runs
+directly, use `workflow_names` and `plan_workflow_names`, which match the `workflow` claim (the
+`name` of the workflow) with `StringEquals`. Both also default to `null`. A role with refs and
+names requires both to match.
+
+A name is not unique. Anyone who can add a workflow to an allowed branch can reuse it, and a pull
+request can reuse the name that the plan role trusts. The check limits which workflows get the
+role by accident, and `allowed_subjects` stays the security boundary.
+
+```hcl
+workflow_names = ["terraform apply"]
+
+enable_plan_role    = true
+plan_workflow_names = ["terraform plan"]
+```
+
 ## Usage
 
 ```hcl
@@ -124,10 +140,12 @@ No modules.
 | <a name="input_plan_kms_key_arns"></a> [plan\_kms\_key\_arns](#input\_plan\_kms\_key\_arns) | KMS key ARNs the plan role may decrypt and generate data keys with (an SSE-KMS state bucket needs both to write a lock file), e.g. the state bucket's key or the key of a secret in `plan_secret_arns`. | `list(string)` | `[]` | no |
 | <a name="input_plan_role_name"></a> [plan\_role\_name](#input\_plan\_role\_name) | Name of the read-only plan IAM Role | `string` | `"github_actions_plan"` | no |
 | <a name="input_plan_secret_arns"></a> [plan\_secret\_arns](#input\_plan\_secret\_arns) | Secrets Manager secret ARNs whose values the plan has to read (ReadOnlyAccess does not include secretsmanager:GetSecretValue). | `list(string)` | `[]` | no |
+| <a name="input_plan_workflow_names"></a> [plan\_workflow\_names](#input\_plan\_workflow\_names) | Names of the workflows allowed to assume the plan role, matched exactly with the OIDC `workflow` claim (StringEquals). Null omits the name check. | `list(string)` | `null` | no |
 | <a name="input_repository_name"></a> [repository\_name](#input\_repository\_name) | Github org and repository name (full path) to be allowed in OIDC | `string` | `""` | no |
 | <a name="input_role_name"></a> [role\_name](#input\_role\_name) | IAM Role name to be created | `string` | `"github_actions"` | no |
 | <a name="input_terraform_lock_table_arns"></a> [terraform\_lock\_table\_arns](#input\_terraform\_lock\_table\_arns) | ARNs of the DynamoDB state lock tables, when the backend locks with one. The plan role may take and release locks in them. | `list(string)` | `[]` | no |
 | <a name="input_terraform_state_bucket_arns"></a> [terraform\_state\_bucket\_arns](#input\_terraform\_state\_bucket\_arns) | ARNs of the S3 buckets holding the Terraform state. The plan role gets read access to them and may write only `*.tflock` lock files. | `list(string)` | `[]` | no |
+| <a name="input_workflow_names"></a> [workflow\_names](#input\_workflow\_names) | Names of the workflows allowed to assume the apply role, matched exactly with the OIDC `workflow` claim (StringEquals). Null omits the name check. | `list(string)` | `null` | no |
 
 ## Outputs
 
