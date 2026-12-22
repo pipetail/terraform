@@ -48,6 +48,18 @@ variable "state_bucket_kms_key_id" {
   description = "KMS key ID, ARN or alias used to encrypt the state bucket with SSE-KMS. Leave null to keep SSE-S3 (AES256). Every principal that runs Terraform against this backend needs kms:Decrypt and kms:GenerateDataKey on the key, so grant that before pointing an existing bucket at a key, otherwise state reads start failing."
 }
 
+variable "state_bucket_policy" {
+  type        = string
+  default     = null
+  description = "JSON bucket policy for the state bucket, merged with the statement that denies insecure transport. A deny that leaves out the principal running Terraform locks it out of the state."
+}
+
+variable "state_noncurrent_version_expiration_days" {
+  type        = number
+  default     = null
+  description = "Days after which noncurrent versions of the state files are deleted. Leave null to keep every version."
+}
+
 variable "state_bucket_logging" {
   type        = map(string)
   default     = {}
@@ -58,6 +70,18 @@ variable "create_log_bucket" {
   type        = bool
   default     = true
   description = "Create a companion bucket to receive the state bucket's S3 server access logs. Ignored when state_bucket_logging is set. Disable only if access to Terraform state is already recorded elsewhere, e.g. by a CloudTrail S3 data event selector."
+}
+
+variable "log_bucket_name" {
+  type        = string
+  default     = null
+  description = "Name of the companion access log bucket. Leave null for the state bucket name with the suffix -logs."
+}
+
+variable "log_bucket_versioning" {
+  type        = bool
+  default     = false
+  description = "Version the companion access log bucket. Noncurrent versions are deleted after 30 days."
 }
 
 variable "log_retention_days" {

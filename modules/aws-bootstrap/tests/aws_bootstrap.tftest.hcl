@@ -133,3 +133,47 @@ run "disabling_the_log_bucket_turns_access_logging_off" {
     error_message = "With no log bucket and no explicit target the state bucket must not point logging at a bucket that does not exist."
   }
 }
+
+run "state_versions_are_kept_by_default" {
+  command = apply
+
+  assert {
+    condition     = module.terraform_state.s3_bucket_lifecycle_configuration_rules == null
+    error_message = "Without state_noncurrent_version_expiration_days every state version must be kept."
+  }
+}
+
+run "log_bucket_name_versioning_and_state_expiry_reach_the_buckets" {
+  command = apply
+
+  variables {
+    log_bucket_name                          = "example-tf-state-log"
+    log_bucket_versioning                    = true
+    state_noncurrent_version_expiration_days = 365
+    state_bucket_policy = jsonencode({
+      Version = "2012-10-17"
+      Statement = [{
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:GetObject"
+        Resource  = "arn:aws:s3:::example-tf-state-eu-west-1/*"
+        Condition = { ArnNotEquals = { "aws:PrincipalArn" = "arn:aws:iam::123456789012:role/terraform" } }
+      }]
+    })
+  }
+
+  assert {
+    condition     = local.log_bucket == "example-tf-state-log" && local.state_bucket_logging.target_bucket == module.state_logs[0].s3_bucket_id
+    error_message = "log_bucket_name must name the companion bucket and stay the logging target."
+  }
+
+  assert {
+    condition     = module.state_logs[0].aws_s3_bucket_versioning_status == "Enabled"
+    error_message = "log_bucket_versioning must version the companion bucket."
+  }
+
+  assert {
+    condition     = length(module.terraform_state.s3_bucket_lifecycle_configuration_rules) == 1
+    error_message = "state_noncurrent_version_expiration_days must add a lifecycle rule to the state bucket."
+  }
+}
