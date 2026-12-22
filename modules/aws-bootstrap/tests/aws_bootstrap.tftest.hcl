@@ -173,7 +173,12 @@ run "log_bucket_name_versioning_and_state_expiry_reach_the_buckets" {
   }
 
   assert {
-    condition     = length(module.terraform_state.s3_bucket_lifecycle_configuration_rules) == 1
-    error_message = "state_noncurrent_version_expiration_days must add a lifecycle rule to the state bucket."
+    condition     = one(one(module.terraform_state.s3_bucket_lifecycle_configuration_rules).noncurrent_version_expiration).noncurrent_days == 365
+    error_message = "state_noncurrent_version_expiration_days must reach the lifecycle rule of the state bucket."
+  }
+
+  assert {
+    condition     = one(one(module.state_logs[0].s3_bucket_lifecycle_configuration_rules).noncurrent_version_expiration).noncurrent_days == 30
+    error_message = "A versioned log bucket must delete noncurrent versions, or logs outlive their retention."
   }
 }
