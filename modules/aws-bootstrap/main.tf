@@ -1,6 +1,6 @@
 locals {
   state_bucket = "${var.name_prefix}-${var.bucket_purpose}-${var.region}"
-  log_bucket   = "${local.state_bucket}-logs"
+  log_bucket   = coalesce(var.log_bucket_name, "${local.state_bucket}-logs")
 
   create_log_bucket = var.create_log_bucket && length(var.state_bucket_logging) == 0
 
@@ -51,17 +51,22 @@ module "state_logs" {
 
   attach_deny_insecure_transport_policy = true
 
+  versioning = var.log_bucket_versioning ? { enabled = true } : {}
+
   lifecycle_rule = [
-    {
-      id      = "expire"
-      enabled = true
+    merge(
+      {
+        id      = "expire"
+        enabled = true
 
-      expiration = {
-        days = var.log_retention_days
-      }
+        expiration = {
+          days = var.log_retention_days
+        }
 
-      abort_incomplete_multipart_upload_days = 7
-    }
+        abort_incomplete_multipart_upload_days = 7
+      },
+      var.log_bucket_versioning ? { noncurrent_version_expiration = { days = 30 } } : {}
+    )
   ]
 
   tags = var.state_bucket_tags
@@ -90,6 +95,20 @@ module "terraform_state" {
   versioning = {
     enabled = true
   }
+
+  lifecycle_rule = var.state_noncurrent_version_expiration_days == null ? [] : [
+    {
+      id      = "expire-noncurrent-versions"
+      enabled = true
+
+      noncurrent_version_expiration = {
+        days = var.state_noncurrent_version_expiration_days
+      }
+    }
+  ]
+
+  attach_policy = var.state_bucket_policy != null
+  policy        = var.state_bucket_policy
 
   logging = length(local.state_bucket_logging) > 0 ? local.state_bucket_logging : null
 
