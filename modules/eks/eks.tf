@@ -17,7 +17,7 @@ locals {
 module "eks" {
   #checkov:skip=CKV_TF_1:Using registry versioned modules
   source  = "terraform-aws-modules/eks/aws"
-  version = "21.30.2"
+  version = "21.31.0"
 
   endpoint_private_access      = local.endpoint.private
   endpoint_public_access       = local.endpoint.public
