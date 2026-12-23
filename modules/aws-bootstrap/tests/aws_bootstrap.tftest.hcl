@@ -182,3 +182,145 @@ run "log_bucket_name_versioning_and_state_expiry_reach_the_buckets" {
     error_message = "A versioned log bucket must delete noncurrent versions, or logs outlive their retention."
   }
 }
+
+run "log_bucket_prefix_reaches_the_state_bucket_and_the_log_bucket_keeps_its_policy" {
+  command = apply
+
+  variables {
+    log_bucket_name                     = "example-tf-state-log"
+    log_bucket_prefix                   = "s3/example-tf-state/"
+    log_bucket_control_object_ownership = false
+  }
+
+  assert {
+    condition     = local.state_bucket_logging == tomap({ target_bucket = module.state_logs[0].s3_bucket_id, target_prefix = "s3/example-tf-state/" })
+    error_message = "log_bucket_prefix must reach the logging configuration of the state bucket."
+  }
+
+  assert {
+    condition     = module.state_logs[0].s3_bucket_policy != ""
+    error_message = "The log bucket must keep the policy that lets S3 deliver logs when its object ownership is not managed."
+  }
+}
+
+run "further_lifecycle_rules_join_the_state_version_expiry" {
+  command = apply
+
+  variables {
+    state_noncurrent_version_expiration_days = 365
+    state_bucket_lifecycle_rules = [
+      {
+        id                                     = "abort-incomplete-multipart-upload"
+        enabled                                = true
+        abort_incomplete_multipart_upload_days = 14
+        noncurrent_version_transition          = [{ days = 30, storage_class = "STANDARD_IA" }]
+      },
+      {
+        id         = "expire-reports"
+        enabled    = true
+        filter     = { prefix = "reports/" }
+        expiration = { days = 30 }
+      },
+    ]
+  }
+
+  assert {
+    condition     = [for r in module.terraform_state.s3_bucket_lifecycle_configuration_rules : r.id] == ["expire-noncurrent-versions", "abort-incomplete-multipart-upload", "expire-reports"]
+    error_message = "state_bucket_lifecycle_rules must be added to the version expiry rule, not replace it."
+  }
+
+  assert {
+    condition     = one(module.terraform_state.s3_bucket_lifecycle_configuration_rules[2].filter).prefix == "reports/"
+    error_message = "The filter of a further rule must reach the bucket, or the rule applies to the state itself."
+  }
+}
+
+run "lifecycle_rule_with_a_top_level_prefix_is_refused" {
+  command = plan
+
+  variables {
+    state_bucket_lifecycle_rules = [
+      {
+        id         = "expire-reports"
+        enabled    = true
+        prefix     = "reports/"
+        expiration = { days = 30 }
+      },
+    ]
+  }
+
+  expect_failures = [var.state_bucket_lifecycle_rules]
+}
+
+run "lifecycle_rule_with_a_misspelt_key_is_refused" {
+  command = plan
+
+  variables {
+    state_bucket_lifecycle_rules = [
+      {
+        id         = "expire-reports"
+        enabled    = true
+        filters    = { prefix = "reports/" }
+        expiration = { days = 30 }
+      },
+    ]
+  }
+
+  expect_failures = [var.state_bucket_lifecycle_rules]
+}
+
+run "lifecycle_rule_with_a_misspelt_filter_key_is_refused" {
+  command = plan
+
+  variables {
+    state_bucket_lifecycle_rules = [
+      {
+        id         = "expire-reports"
+        enabled    = true
+        filter     = { prefixes = "reports/" }
+        expiration = { days = 30 }
+      },
+    ]
+  }
+
+  expect_failures = [var.state_bucket_lifecycle_rules]
+}
+
+run "lifecycle_rule_with_the_id_of_the_version_expiry_is_refused" {
+  command = plan
+
+  variables {
+    state_bucket_lifecycle_rules = [
+      {
+        id                            = "expire-noncurrent-versions"
+        enabled                       = true
+        noncurrent_version_expiration = { days = 30 }
+      },
+    ]
+  }
+
+  expect_failures = [var.state_bucket_lifecycle_rules]
+}
+
+run "lifecycle_rules_with_the_same_id_are_refused" {
+  command = plan
+
+  variables {
+    state_bucket_lifecycle_rules = [
+      {
+        id         = "expire-reports"
+        enabled    = true
+        filter     = { prefix = "reports/" }
+        expiration = { days = 30 }
+      },
+      {
+        id         = "expire-reports"
+        enabled    = true
+        filter     = { prefix = "inventory/" }
+        expiration = { days = 14 }
+      },
+    ]
+  }
+
+  expect_failures = [var.state_bucket_lifecycle_rules]
+}
