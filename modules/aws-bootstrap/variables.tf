@@ -63,7 +63,40 @@ variable "state_noncurrent_version_expiration_days" {
 variable "state_bucket_lifecycle_rules" {
   type        = any
   default     = []
-  description = "Further lifecycle rules for the state bucket, in the format of lifecycle_rule of terraform-aws-modules/s3-bucket. They are added to the rule of state_noncurrent_version_expiration_days. A rule that expires current objects deletes the live state."
+  description = "Further lifecycle rules for the state bucket, in the format of lifecycle_rule of terraform-aws-modules/s3-bucket. They are added to the rule of state_noncurrent_version_expiration_days. Limit a rule to a prefix with filter = { prefix = \"reports/\" }. A rule that expires current objects without a filter deletes the live state."
+
+  # s3-bucket silently ignores any other key, so a mistyped filter covers the whole bucket
+  validation {
+    condition = alltrue([
+      for rule in var.state_bucket_lifecycle_rules : length(setsubtract(keys(rule), [
+        "id",
+        "enabled",
+        "status",
+        "filter",
+        "abort_incomplete_multipart_upload_days",
+        "expiration",
+        "transition",
+        "noncurrent_version_expiration",
+        "noncurrent_version_transition",
+        ])) == 0 && length(setsubtract(try(keys(rule.filter), []), [
+        "prefix",
+        "tag",
+        "tags",
+        "object_size_greater_than",
+        "object_size_less_than",
+      ])) == 0
+    ])
+    error_message = "A rule in state_bucket_lifecycle_rules has a key that would be ignored. Write a prefix as filter = { prefix = \"reports/\" }."
+  }
+
+  validation {
+    condition = (
+      alltrue([for rule in var.state_bucket_lifecycle_rules : try(rule.id, null) != null])
+      && length(distinct([for rule in var.state_bucket_lifecycle_rules : try(rule.id, null)])) == length(var.state_bucket_lifecycle_rules)
+      && !contains([for rule in var.state_bucket_lifecycle_rules : try(rule.id, null)], "expire-noncurrent-versions")
+    )
+    error_message = "Every rule in state_bucket_lifecycle_rules needs its own id. The id expire-noncurrent-versions belongs to state_noncurrent_version_expiration_days."
+  }
 }
 
 variable "state_bucket_logging" {

@@ -183,7 +183,7 @@ run "log_bucket_name_versioning_and_state_expiry_reach_the_buckets" {
   }
 }
 
-run "existing_log_bucket_keeps_its_prefix_and_acl" {
+run "log_bucket_prefix_reaches_the_state_bucket_and_the_log_bucket_keeps_its_policy" {
   command = apply
 
   variables {
@@ -233,4 +233,94 @@ run "further_lifecycle_rules_join_the_state_version_expiry" {
     condition     = one(module.terraform_state.s3_bucket_lifecycle_configuration_rules[2].filter).prefix == "reports/"
     error_message = "The filter of a further rule must reach the bucket, or the rule applies to the state itself."
   }
+}
+
+run "lifecycle_rule_with_a_top_level_prefix_is_refused" {
+  command = plan
+
+  variables {
+    state_bucket_lifecycle_rules = [
+      {
+        id         = "expire-reports"
+        enabled    = true
+        prefix     = "reports/"
+        expiration = { days = 30 }
+      },
+    ]
+  }
+
+  expect_failures = [var.state_bucket_lifecycle_rules]
+}
+
+run "lifecycle_rule_with_a_misspelt_key_is_refused" {
+  command = plan
+
+  variables {
+    state_bucket_lifecycle_rules = [
+      {
+        id         = "expire-reports"
+        enabled    = true
+        filters    = { prefix = "reports/" }
+        expiration = { days = 30 }
+      },
+    ]
+  }
+
+  expect_failures = [var.state_bucket_lifecycle_rules]
+}
+
+run "lifecycle_rule_with_a_misspelt_filter_key_is_refused" {
+  command = plan
+
+  variables {
+    state_bucket_lifecycle_rules = [
+      {
+        id         = "expire-reports"
+        enabled    = true
+        filter     = { prefixes = "reports/" }
+        expiration = { days = 30 }
+      },
+    ]
+  }
+
+  expect_failures = [var.state_bucket_lifecycle_rules]
+}
+
+run "lifecycle_rule_with_the_id_of_the_version_expiry_is_refused" {
+  command = plan
+
+  variables {
+    state_bucket_lifecycle_rules = [
+      {
+        id                            = "expire-noncurrent-versions"
+        enabled                       = true
+        noncurrent_version_expiration = { days = 30 }
+      },
+    ]
+  }
+
+  expect_failures = [var.state_bucket_lifecycle_rules]
+}
+
+run "lifecycle_rules_with_the_same_id_are_refused" {
+  command = plan
+
+  variables {
+    state_bucket_lifecycle_rules = [
+      {
+        id         = "expire-reports"
+        enabled    = true
+        filter     = { prefix = "reports/" }
+        expiration = { days = 30 }
+      },
+      {
+        id         = "expire-reports"
+        enabled    = true
+        filter     = { prefix = "inventory/" }
+        expiration = { days = 14 }
+      },
+    ]
+  }
+
+  expect_failures = [var.state_bucket_lifecycle_rules]
 }
