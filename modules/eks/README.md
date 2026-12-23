@@ -15,7 +15,7 @@ Nodes retain private access.
 
 ```hcl
 module "eks" {
-  source = "github.com/pipetail/terraform//modules/eks?ref=eks-v2.0.0"
+  source = "github.com/pipetail/terraform//modules/eks?ref=eks-v2.0.1"
 
   name                           = "example"
   vpc_id                         = "vpc-0123456789abcdef0"
