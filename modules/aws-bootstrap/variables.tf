@@ -60,6 +60,12 @@ variable "state_noncurrent_version_expiration_days" {
   description = "Days after which noncurrent versions of the state files are deleted. Leave null to keep every version."
 }
 
+variable "state_bucket_lifecycle_rules" {
+  type        = any
+  default     = []
+  description = "Further lifecycle rules for the state bucket, in the format of lifecycle_rule of terraform-aws-modules/s3-bucket. They are added to the rule of state_noncurrent_version_expiration_days. A rule that expires current objects deletes the live state."
+}
+
 variable "state_bucket_logging" {
   type        = map(string)
   default     = {}
@@ -82,6 +88,18 @@ variable "log_bucket_versioning" {
   type        = bool
   default     = false
   description = "Version the companion access log bucket. Noncurrent versions are deleted after 30 days."
+}
+
+variable "log_bucket_prefix" {
+  type        = string
+  default     = "state/"
+  description = "Prefix of the access logs in the companion bucket. Ignored when state_bucket_logging is set."
+}
+
+variable "log_bucket_control_object_ownership" {
+  type        = bool
+  default     = true
+  description = "Set BucketOwnerEnforced on the companion access log bucket, which disables its ACLs. AWS rejects that for a bucket whose ACL still grants access to the S3 log delivery group. Set to false to leave object ownership and the ACL of such a bucket as they are. Log delivery then works through the ACL and through the bucket policy."
 }
 
 variable "log_retention_days" {

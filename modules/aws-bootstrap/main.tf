@@ -6,7 +6,7 @@ locals {
 
   state_bucket_logging = local.create_log_bucket ? {
     target_bucket = module.state_logs[0].s3_bucket_id
-    target_prefix = "state/"
+    target_prefix = var.log_bucket_prefix
   } : var.state_bucket_logging
 }
 
@@ -41,7 +41,7 @@ module "state_logs" {
   attach_access_log_delivery_policy         = true
   access_log_delivery_policy_source_buckets = ["arn:aws:s3:::${local.state_bucket}"]
 
-  control_object_ownership = true
+  control_object_ownership = var.log_bucket_control_object_ownership
   object_ownership         = "BucketOwnerEnforced"
 
   block_public_acls       = true
@@ -96,16 +96,19 @@ module "terraform_state" {
     enabled = true
   }
 
-  lifecycle_rule = var.state_noncurrent_version_expiration_days == null ? [] : [
-    {
-      id      = "expire-noncurrent-versions"
-      enabled = true
+  lifecycle_rule = concat(
+    var.state_noncurrent_version_expiration_days == null ? [] : [
+      {
+        id      = "expire-noncurrent-versions"
+        enabled = true
 
-      noncurrent_version_expiration = {
-        days = var.state_noncurrent_version_expiration_days
+        noncurrent_version_expiration = {
+          days = var.state_noncurrent_version_expiration_days
+        }
       }
-    }
-  ]
+    ],
+    var.state_bucket_lifecycle_rules
+  )
 
   attach_policy = var.state_bucket_policy != null
   policy        = var.state_bucket_policy
