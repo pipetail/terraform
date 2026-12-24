@@ -24,8 +24,8 @@ takes the largest bump:
 
 The commit subjects become the release notes. A module with no tag yet is released as `v1.0.0`.
 
-Because the repo squash-merges, the PR title is the commit subject. Write it for the module's
-consumers: `fix(eks): pin the addon versions`, not `fix: address review`.
+With several commits the PR title becomes the commit subject. With one commit that commit's own
+subject does, so keep both the same. Write it for the module's consumers: `fix(eks): pin the addon versions`, not `fix: address review`.
 
 ## What the title check enforces
 
@@ -58,13 +58,9 @@ committed and fails on `master` if the code changed but the version did not:
 |---|---|---|
 | a `.tf` file under `modules/pipetail-cloud-role/` | `modules/pipetail-cloud-role/VERSION` | `pipetail-cloud-role-release.yaml` |
 | a `.tf` file under `modules/pipetail-cloud-health-ingest/` | `modules/pipetail-cloud-health-ingest/VERSION` | `pipetail-cloud-health-ingest-release.yaml` |
-| a `.mjs`, `.js` or `.json` file under `src/aws-events-to-slack/` | `version` in `src/aws-events-to-slack/package.json` | `lambda-release.yaml` |
+| a `.mjs`, `.js` or `.json` file under `src/aws-events-to-slack/`, or a `.tf` file under `modules/aws-events-to-slack/` | `version` in `src/aws-events-to-slack/package.json` | `lambda-release.yaml` |
 
 The tag is `<name>-v<version>` for these too. Follow semver for the bump you pick.
-
-`modules/aws-events-to-slack/` is released by `lambda-release.yaml`, which runs only when
-`src/aws-events-to-slack/` changes. A PR that changes only the module's `.tf` files cuts no release;
-bump `package.json` in the same PR to ship it.
 
 ## Consuming a release
 
@@ -76,7 +72,7 @@ module "github_oidc" {
 }
 ```
 
-List a module's releases with `gh release list --repo pipetail/terraform | grep '^<module>-v'`.
+List a module's releases with `git ls-remote --tags https://github.com/pipetail/terraform '<module>-v*'`.
 
 The examples in this repo call modules by relative path (`source = "../../modules/<name>"`), so they
 always use the code on the branch, not a release.

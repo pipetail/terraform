@@ -12,7 +12,7 @@
 | `s3_public_access.rego` | Bucket ACLs other than `private`, and public access blocks with any flag turned off. |
 | `security_group_rules.rego` | Security group rules open to `0.0.0.0/0` or `::/0`. |
 | `rds_encryption.rego` | RDS instances, clusters and cluster instances without `storage_encrypted`. |
-| `dynamodb_encryption.rego` | DynamoDB tables without server-side encryption. It warns when point-in-time recovery or a replica is missing. |
+| `dynamodb_encryption.rego` | DynamoDB tables without server-side encryption or point-in-time recovery. It warns when a replica is missing. |
 
 Run them locally:
 

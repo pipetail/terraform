@@ -17,14 +17,12 @@ gitignored. Never hand-edit a `.terraform.lock.hcl`; regenerate it.
 `renovate.json`. For every directory that has a lock file it runs:
 
 ```bash
-terraform init -backend=false -upgrade
+terraform init -backend=false
 terraform providers lock -platform=windows_amd64 -platform=darwin_amd64 -platform=linux_amd64 -platform=darwin_arm64 -platform=linux_arm64
 ```
 
-and fails if either command changed a committed lock file. Two things follow:
+and fails if either command changed a committed lock file. It follows:
 
-- The lock must record the newest provider version the constraints allow, because `-upgrade`
-  picks that version. A lock pinned to an older allowed version fails.
 - The lock must carry hashes for all five platforms. A lock written by a plain `terraform init` on
   a Mac holds only that Mac's platform and fails.
 
@@ -34,6 +32,9 @@ The check skips PRs from forks.
 
 Run the same two commands in each affected example root. `$ARGUMENTS` may name one; otherwise
 relock every directory under `examples/` that has a `.terraform.lock.hcl`.
+
+If `init` says a locked version does not match the constraint, run it once with `-upgrade`. That also
+moves the root's other providers to their newest allowed version, so read the lock diff.
 
 Which roots are affected:
 

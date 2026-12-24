@@ -2,9 +2,7 @@
 # manual `terraform state mv` or `terraform import` commands keeps migrations
 # versioned, reviewable, and safely applied across all environments.
 #
-# Applied moved blocks are no-ops and can stay here indefinitely as a history
-# of refactors. Import blocks can be removed after they have been applied to
-# all environments.
+# Applied blocks are no-ops. Never remove them: a state that has not seen them needs them.
 
 # --- moved: simple resource rename ---
 
@@ -92,7 +90,6 @@ moved {
 }
 
 # --- import: bring existing resources under Terraform management ---
-# Remove import blocks after they have been applied to all environments.
 
 # import {
 #   to = aws_budgets_budget.cost
