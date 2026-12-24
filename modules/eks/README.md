@@ -40,11 +40,13 @@ module "eks" {
 
 ## Worker node permissions
 
-The node role allows Session Manager and no other feature of Systems Manager. To use Run Command,
-Patch Manager or Inventory on the nodes, attach the policy they need yourself:
+The node role has only the permissions AWS documents for Session Manager. State Manager, Inventory,
+Patch Manager and Parameter Store reads with the node role do not work with it. Run Command uses the
+same endpoint as Session Manager since SSM Agent 3.3.40.0, so do not count on it being blocked. To use
+one of the missing features, attach the policy it needs:
 
 ```hcl
-resource "aws_iam_role_policy_attachment" "node_run_command" {
+resource "aws_iam_role_policy_attachment" "node_parameter_reads" {
   for_each = module.eks.worker_iam_role_names
 
   role       = each.value

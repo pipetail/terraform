@@ -71,7 +71,11 @@ module "eks" {
   subnet_ids         = var.control_plane_subnets
   vpc_id             = var.vpc_id
 
-  eks_managed_node_groups = {
+  eks_managed_node_groups = local.node_groups
+}
+
+locals {
+  node_groups = {
     for i, v in var.worker_groups : "nodegroup${i}" => {
       name           = v.name
       instance_types = [v.instance_type]
@@ -158,7 +162,7 @@ module "eks" {
   }
 }
 
-# AmazonSSMManagedInstanceCore would also allow Run Command, State Manager and Parameter Store reads.
+# AmazonSSMManagedInstanceCore also allows State Manager, Inventory and Parameter Store reads.
 resource "aws_iam_policy" "session_manager" {
   #checkov:skip=CKV_AWS_355:The Session Manager agent actions support no resource-level permissions
   #checkov:skip=CKV_AWS_290:The Session Manager agent actions support no resource-level permissions

@@ -272,7 +272,12 @@ run "public_access_keeps_private_endpoint" {
 }
 
 run "worker_nodes_get_only_session_manager_from_ssm" {
-  command = plan
+  command = apply
+
+  assert {
+    condition     = alltrue([for group in local.node_groups : values(group.iam_role_additional_policies) == [aws_iam_policy.session_manager.arn]])
+    error_message = "The Session Manager policy must be the only additional policy on the role of every node group."
+  }
 
   assert {
     condition = toset(jsondecode(aws_iam_policy.session_manager.policy).Statement[0].Action) == toset([
