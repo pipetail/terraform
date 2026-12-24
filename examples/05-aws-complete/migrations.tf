@@ -2,7 +2,8 @@
 # manual `terraform state mv` or `terraform import` commands keeps migrations
 # versioned, reviewable, and safely applied across all environments.
 #
-# Applied blocks are no-ops. Never remove them: a state that has not seen them needs them.
+# Keep applied blocks: a state that has not seen them still needs them. An import goes
+# only together with the resource it targets.
 
 # --- moved: simple resource rename ---
 
