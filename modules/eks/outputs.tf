@@ -42,3 +42,8 @@ output "cluster_certificate_authority_data" {
   value       = module.eks.cluster_certificate_authority_data
   description = "EKS Cluster Cert Auth data"
 }
+
+output "worker_iam_role_names" {
+  value       = { for k, v in module.eks.eks_managed_node_groups : k => v.iam_role_name }
+  description = "IAM role name of each managed node group, to attach further policies to the worker nodes"
+}

@@ -78,7 +78,7 @@ module "eks" {
 
       iam_role_attach_cni_policy = true
       iam_role_additional_policies = {
-        ssm = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+        ssm = aws_iam_policy.session_manager.arn
       }
 
       ami_type                   = local.bottlerocket_ami_type
@@ -156,6 +156,29 @@ module "eks" {
       )
     }
   }
+}
+
+# AmazonSSMManagedInstanceCore would also allow Run Command, State Manager and Parameter Store reads.
+resource "aws_iam_policy" "session_manager" {
+  #checkov:skip=CKV_AWS_355:The Session Manager agent actions support no resource-level permissions
+  #checkov:skip=CKV_AWS_290:The Session Manager agent actions support no resource-level permissions
+  name_prefix = "${substr(var.name, 0, 80)}-session-manager-"
+  description = "Session Manager access for the worker nodes of ${var.name}"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = [
+        "ssm:UpdateInstanceInformation",
+        "ssmmessages:CreateControlChannel",
+        "ssmmessages:CreateDataChannel",
+        "ssmmessages:OpenControlChannel",
+        "ssmmessages:OpenDataChannel",
+      ]
+      Resource = "*"
+    }]
+  })
 }
 
 locals {

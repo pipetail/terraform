@@ -270,3 +270,23 @@ run "public_access_keeps_private_endpoint" {
     error_message = "Public access must preserve private access for nodes and use the supplied CIDRs."
   }
 }
+
+run "worker_nodes_get_only_session_manager_from_ssm" {
+  command = plan
+
+  assert {
+    condition = toset(jsondecode(aws_iam_policy.session_manager.policy).Statement[0].Action) == toset([
+      "ssm:UpdateInstanceInformation",
+      "ssmmessages:CreateControlChannel",
+      "ssmmessages:CreateDataChannel",
+      "ssmmessages:OpenControlChannel",
+      "ssmmessages:OpenDataChannel",
+    ])
+    error_message = "The worker nodes may use Session Manager and nothing else of Systems Manager."
+  }
+
+  assert {
+    condition     = length(jsondecode(aws_iam_policy.session_manager.policy).Statement) == 1
+    error_message = "The Session Manager policy must hold no second statement."
+  }
+}

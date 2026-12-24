@@ -38,6 +38,20 @@ module "eks" {
 }
 ```
 
+## Worker node permissions
+
+The node role allows Session Manager and no other feature of Systems Manager. To use Run Command,
+Patch Manager or Inventory on the nodes, attach the policy they need yourself:
+
+```hcl
+resource "aws_iam_role_policy_attachment" "node_run_command" {
+  for_each = module.eks.worker_iam_role_names
+
+  role       = each.value
+  policy_arn = "arn:aws:iam::123456789012:policy/example"
+}
+```
+
 ## Example
 
 [examples/05-aws-complete](../../examples/05-aws-complete/eks.tf) runs an arm64 cluster behind an
@@ -70,6 +84,7 @@ ALB with an administrator access entry.
 |------|------|
 | [aws_autoscaling_attachment.node_target_groups](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/autoscaling_attachment) | resource |
 | [aws_eks_addon.ebs_csi](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eks_addon) | resource |
+| [aws_iam_policy.session_manager](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_policy) | resource |
 | [aws_kms_alias.secrets_encryption](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_alias) | resource |
 | [aws_security_group_rule.eks_workers_to_eks_workers_all](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group_rule) | resource |
 | [aws_security_group_rule.ingress](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group_rule) | resource |
@@ -108,5 +123,6 @@ ALB with an administrator access entry.
 | <a name="output_endpoint"></a> [endpoint](#output\_endpoint) | EKS cluster endpoint |
 | <a name="output_oidc_provider"></a> [oidc\_provider](#output\_oidc\_provider) | EKS OIDC issuer id |
 | <a name="output_oidc_provider_arn"></a> [oidc\_provider\_arn](#output\_oidc\_provider\_arn) | EKS OIDC provider ARN |
+| <a name="output_worker_iam_role_names"></a> [worker\_iam\_role\_names](#output\_worker\_iam\_role\_names) | IAM role name of each managed node group, to attach further policies to the worker nodes |
 | <a name="output_worker_security_group_id"></a> [worker\_security\_group\_id](#output\_worker\_security\_group\_id) | Kubernetes workers VPC Security group ID |
 <!-- END_TF_DOCS -->
