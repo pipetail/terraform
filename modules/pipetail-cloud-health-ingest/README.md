@@ -15,6 +15,45 @@ module "pipetail_cloud_health_ingest" {
 }
 ```
 
+## Send more than AWS Health
+
+`additional_event_patterns` sends the CloudTrail and CloudWatch alarm events you choose through the
+same destination, role and queue. Each entry becomes one EventBridge rule. pipetail.cloud posts
+every event that arrives to your alert channel, so a pattern should match only what somebody wants to
+read. CloudTrail events reach EventBridge only while the account has a trail with logging on.
+
+```hcl
+module "pipetail_cloud_health_ingest" {
+  source = "github.com/pipetail/terraform//modules/pipetail-cloud-health-ingest?ref=pipetail-cloud-health-ingest-v2.1.0"
+
+  additional_event_patterns = {
+    deletions = jsonencode({
+      "detail-type" = ["AWS API Call via CloudTrail"]
+      detail        = { eventName = ["DeleteBucket", "DeleteDBSnapshot"] }
+    })
+    alarms = jsonencode({
+      source        = ["aws.cloudwatch"]
+      "detail-type" = ["CloudWatch Alarm State Change"]
+      detail = {
+        alarmName = [{ "anything-but" = { prefix = "TargetTracking-" } }]
+        state     = { value = ["ALARM", "OK"] }
+      }
+    })
+  }
+}
+```
+
+- Leave out successful `DeleteDBInstance` and `DeleteDBCluster` calls. pipetail.cloud already reports
+  the RDS event that follows them, so you would read about one deletion twice.
+- IAM calls and most console sign-ins are recorded in us-east-1, so their patterns belong to the
+  us-east-1 instance.
+- The rules do not match read-only calls such as `ListBuckets`. EventBridge delivers those only to a
+  rule in the state `ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS`. Create that rule beside the
+  module, with a target on `api_destination_arn` and an IAM role of its own: the module's role and
+  queue accept only the module's rules.
+- An event that could not be delivered waits in the dead-letter queue in full, request parameters
+  included.
+
 ## Set the ingest key
 
 Generate the key in pipetail.cloud under Settings. Then run this snippet once for each instance of
@@ -63,7 +102,9 @@ No modules.
 |------|------|
 | [aws_cloudwatch_event_api_destination.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_api_destination) | resource |
 | [aws_cloudwatch_event_connection.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_connection) | resource |
+| [aws_cloudwatch_event_rule.additional](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
 | [aws_cloudwatch_event_rule.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
+| [aws_cloudwatch_event_target.additional](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_target) | resource |
 | [aws_cloudwatch_event_target.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_target) | resource |
 | [aws_iam_role.invoke](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
 | [aws_iam_role_policy.invoke](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
@@ -75,6 +116,7 @@ No modules.
 
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
+| <a name="input_additional_event_patterns"></a> [additional\_event\_patterns](#input\_additional\_event\_patterns) | More events to send to pipetail.cloud, as a map from a short name to an EventBridge event pattern in JSON. Each entry becomes its own rule, named after `name` and the key. pipetail.cloud accepts CloudTrail API calls, console sign-ins and CloudWatch alarm state changes. Everything these patterns match is posted, so match only what you want to read. | `map(string)` | `{}` | no |
 | <a name="input_api_endpoint"></a> [api\_endpoint](#input\_api\_endpoint) | pipetail.cloud endpoint the events are posted to. The default is the portal's ingest URL; override it only if pipetail.cloud gives you a different one. | `string` | `"https://api.pipetail.cloud/ingest/aws-health"` | no |
 | <a name="input_create_dlq"></a> [create\_dlq](#input\_create\_dlq) | Create an SQS dead-letter queue holding events EventBridge could not deliver. With this off, an event EventBridge gives up on is dropped and no copy of it exists anywhere. | `bool` | `true` | no |
 | <a name="input_invocation_rate_limit_per_second"></a> [invocation\_rate\_limit\_per\_second](#input\_invocation\_rate\_limit\_per\_second) | Ceiling on how many events per second EventBridge sends to the endpoint. AWS Health is low-volume, so the default leaves ample headroom. Events above the ceiling back up behind it and expire once they pass the target's maximum event age. | `number` | `10` | no |

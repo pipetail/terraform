@@ -24,6 +24,16 @@ locals {
 
   # EventBridge requires an API key when the connection is created.
   ingest_key_placeholder = "REPLACE_ME"
+
+  # Both policies render the ARN as a plain string without additional patterns, so that adding the
+  # input changes no existing policy. The JSON round trip lets the conditional return either type.
+  rule_arns = jsondecode(length(var.additional_event_patterns) == 0
+    ? jsonencode(aws_cloudwatch_event_rule.this.arn)
+    : jsonencode(concat(
+      [aws_cloudwatch_event_rule.this.arn],
+      [for rule in aws_cloudwatch_event_rule.additional : rule.arn],
+    ))
+  )
 }
 
 data "aws_caller_identity" "current" {}
@@ -62,6 +72,14 @@ resource "aws_cloudwatch_event_rule" "this" {
   event_pattern = jsonencode({ source = ["aws.health"] })
 }
 
+resource "aws_cloudwatch_event_rule" "additional" {
+  for_each = var.additional_event_patterns
+
+  name          = "${var.name}-${each.key}"
+  description   = "Forward ${each.key} events to pipetail.cloud"
+  event_pattern = each.value
+}
+
 resource "aws_iam_role" "invoke" {
   name_prefix = "${var.name}-"
   description = "Lets EventBridge invoke the pipetail.cloud AWS Health API destination"
@@ -78,7 +96,7 @@ resource "aws_iam_role" "invoke" {
         Action    = "sts:AssumeRole"
         Condition = {
           StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id }
-          ArnLike      = { "aws:SourceArn" = aws_cloudwatch_event_rule.this.arn }
+          ArnLike      = { "aws:SourceArn" = local.rule_arns }
         }
       }
     ]
@@ -126,7 +144,7 @@ resource "aws_sqs_queue_policy" "dlq" {
         Action    = "sqs:SendMessage"
         Resource  = aws_sqs_queue.dlq[0].arn
         Condition = {
-          ArnEquals = { "aws:SourceArn" = aws_cloudwatch_event_rule.this.arn }
+          ArnEquals = { "aws:SourceArn" = local.rule_arns }
         }
       }
     ]
@@ -142,6 +160,27 @@ resource "aws_cloudwatch_event_target" "this" {
 
   # EventBridge's default retries a failing delivery for 24 hours. An hour rides out a blip; past
   # that the event lands in the dead-letter queue while it is still current.
+  retry_policy {
+    maximum_event_age_in_seconds = 3600
+  }
+
+  dynamic "dead_letter_config" {
+    for_each = var.create_dlq ? [1] : []
+
+    content {
+      arn = aws_sqs_queue.dlq[0].arn
+    }
+  }
+}
+
+resource "aws_cloudwatch_event_target" "additional" {
+  for_each = aws_cloudwatch_event_rule.additional
+
+  rule      = each.value.name
+  target_id = var.target_id
+  arn       = aws_cloudwatch_event_api_destination.this.arn
+  role_arn  = aws_iam_role.invoke.arn
+
   retry_policy {
     maximum_event_age_in_seconds = 3600
   }

@@ -47,3 +47,14 @@ variable "invocation_rate_limit_per_second" {
     error_message = "invocation_rate_limit_per_second must be at least 1."
   }
 }
+
+variable "additional_event_patterns" {
+  type        = map(string)
+  description = "More events to send to pipetail.cloud, as a map from a short name to an EventBridge event pattern in JSON. Each entry becomes its own rule, named after `name` and the key. pipetail.cloud accepts CloudTrail API calls, console sign-ins and CloudWatch alarm state changes. Everything these patterns match is posted, so match only what you want to read."
+  default     = {}
+
+  validation {
+    condition     = alltrue([for pattern in values(var.additional_event_patterns) : can(keys(jsondecode(pattern)))])
+    error_message = "Each additional_event_patterns value must be a JSON object. Write it with jsonencode()."
+  }
+}
