@@ -39,7 +39,7 @@ variable "create_dlq" {
 
 variable "invocation_rate_limit_per_second" {
   type        = number
-  description = "Ceiling on how many events per second EventBridge sends to the endpoint. AWS Health is low-volume, so the default leaves ample headroom. Events above the ceiling back up behind it and expire once they pass the target's maximum event age."
+  description = "Ceiling on how many events per second EventBridge sends to the endpoint. All rules of this instance, also those from `additional_event_patterns`, share it. Events above the ceiling back up behind it and expire once they pass the target's maximum event age."
   default     = 10
 
   validation {
@@ -52,6 +52,7 @@ variable "additional_event_patterns" {
   type        = map(string)
   description = "More events to send to pipetail.cloud, as a map from a short name to an EventBridge event pattern in JSON. Each entry becomes its own rule, named after `name` and the key. pipetail.cloud accepts CloudTrail API calls, console sign-ins and CloudWatch alarm state changes. Everything these patterns match is posted, so match only what you want to read."
   default     = {}
+  nullable    = false
 
   validation {
     condition     = alltrue([for pattern in values(var.additional_event_patterns) : can(keys(jsondecode(pattern)))])

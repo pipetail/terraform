@@ -306,3 +306,16 @@ run "rejects_an_additional_pattern_that_is_not_a_json_object" {
 
   expect_failures = [var.additional_event_patterns]
 }
+
+run "null_additional_patterns_count_as_none" {
+  command = apply
+
+  variables {
+    additional_event_patterns = null
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_event_rule.additional) == 0
+    error_message = "additional_event_patterns = null must behave like an empty map."
+  }
+}
