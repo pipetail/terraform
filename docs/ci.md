@@ -52,4 +52,4 @@ terraform providers lock \
 
 ## Renovate
 
-[`renovate.json`](../renovate.json) pins GitHub Actions to digests, groups Terraform provider and module updates, and automerges provider patches and action digests. A module update also rewrites the version terraform-docs wrote into the module's README, because the `terraform_docs` hook fails a PR whose README differs from the code. Lock file maintenance runs weekly. Other repositories can extend it as `github>pipetail/terraform`.
+[`renovate.json`](../renovate.json) pins GitHub Actions to digests and groups Terraform provider and module updates. A person merges every update. A module update also rewrites the version terraform-docs wrote into the module's README, because the `terraform_docs` hook fails a PR whose README differs from the code. Lock file maintenance runs weekly. Other repositories can extend it as `github>pipetail/terraform`.

@@ -40,26 +40,6 @@
       "groupName": "terraform modules"
     },
     {
-      "description": "Automerge patch-level updates for Terraform providers",
-      "matchDatasources": [
-        "terraform-provider"
-      ],
-      "matchUpdateTypes": [
-        "patch"
-      ],
-      "automerge": true
-    },
-    {
-      "description": "Automerge GitHub Actions digest updates",
-      "matchManagers": [
-        "github-actions"
-      ],
-      "matchUpdateTypes": [
-        "digest"
-      ],
-      "automerge": true
-    },
-    {
       "description": "ElastiCache Valkey and EKS accept only <major>.<minor>, but endoflife.date reports each cycle's latest release (9.1.2, 1.36-eks-13), so keep the cycle part",
       "matchDatasources": [
         "endoflife-date"
