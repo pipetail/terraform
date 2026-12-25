@@ -1,3 +1,7 @@
+module "health_ingest" {
+  source = "../../modules/pipetail-cloud-health-ingest"
+}
+
 # Forward AWS events, maintenance alerts, and budget notifications to Slack.
 # The Lambda package is pulled from this repo's GitHub release at apply time —
 # no deployment bucket and no vendored source are required.
