@@ -13,7 +13,7 @@ version by hand, except in the three modules listed under "Modules with their ow
 ## The title decides the bump
 
 `module-release.yaml` runs on every push to `master` that touches `modules/**`. For each module
-changed since the previous push it reads the subjects and bodies of the commits that touched it and
+changed since its own latest tag it reads the subjects and bodies of the commits that touched it and
 takes the largest bump:
 
 | Commit | Bump |
