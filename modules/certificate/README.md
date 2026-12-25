@@ -10,6 +10,15 @@ waits on the us-east-1 copy as well, and `virginia_certificate_arn` is known onl
 ## Usage
 
 ```hcl
+provider "aws" {
+  region = "eu-west-1"
+}
+
+provider "aws" {
+  alias  = "virginia"
+  region = "us-east-1"
+}
+
 module "certificate" {
   source = "github.com/pipetail/terraform//modules/certificate?ref=certificate-v1.0.2"
 
