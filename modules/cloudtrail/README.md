@@ -48,16 +48,24 @@ resource "aws_lambda_permission" "cloudtrail_tamper" {
 ```
 
 - Object Lock applies to log files written after it is on. Older files can still be deleted, and
-  versioning keeps a deleted one restorable for as many days as log files are kept. AWS cannot turn Object Lock off again on a
-  bucket. Start with `GOVERNANCE`. Under `COMPLIANCE` a file cannot be removed before its
-  retention ends unless the AWS account is closed.
-- `deny_log_deletion` does not stop the lifecycle rules. To delete the bucket or a log file on
-  purpose, set it to `false` first.
+  versioning keeps a deleted one restorable for as many days as log files are kept. AWS cannot
+  turn Object Lock off again on a bucket. Start with `GOVERNANCE`. Under `COMPLIANCE` a file
+  cannot be removed before its retention ends unless the AWS account is closed.
+- After an apply that turns Object Lock on, wait for the next log delivery and check that
+  `aws cloudtrail get-trail-status --name <trail>` shows a new `LatestDeliveryTime` and no
+  `LatestDeliveryError`. S3 requires a checksum header on uploads to a bucket with default
+  retention, and no AWS page found says that CloudTrail sends one.
+- `deny_log_deletion` turns versioning on, because a principal with `s3:PutObject` could otherwise
+  empty a log file by writing over it. It does not stop the lifecycle rules. To delete the bucket
+  or a log file on purpose, set it to `false` first.
 - The alarm sees API calls in the Region of the module, which is where a multi-Region trail is
   stopped or changed. The [aws-events-to-slack](../aws-events-to-slack) module already reports
   `StopLogging`, `DeleteTrail`, `UpdateTrail` and `PutBucketPolicy` when `cloudtrail_enabled` is
   on, so with both those four calls are reported twice. An apply that changes the trail or its bucket
   raises the alarm as well.
+- The alarm does not cover the KMS key of the trail. When the key is disabled or scheduled for
+  deletion, CloudTrail can no longer deliver and existing log files become unreadable, and nothing
+  here reports it.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -102,7 +110,7 @@ No modules.
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
 | <a name="input_cloudwatch_role_name"></a> [cloudwatch\_role\_name](#input\_cloudwatch\_role\_name) | Name of the IAM role CloudTrail assumes to deliver events to CloudWatch Logs. IAM role names are unique per account, so set a distinct name for each instance of this module in one account. | `string` | `"cloudtrail-cloudwatch"` | no |
-| <a name="input_deny_log_deletion"></a> [deny\_log\_deletion](#input\_deny\_log\_deletion) | Deny every principal in the bucket policy to delete log files or the bucket, or to bypass a governance lock. Lifecycle rules still expire log files. A principal that may change the bucket policy can remove the statement. | `bool` | `false` | no |
+| <a name="input_deny_log_deletion"></a> [deny\_log\_deletion](#input\_deny\_log\_deletion) | Deny every principal in the bucket policy to delete log files or the bucket, or to bypass a governance lock. This also versions the bucket, so that an overwritten log file can be restored. Lifecycle rules still expire log files. A principal that may change the bucket policy can remove the statement. | `bool` | `false` | no |
 | <a name="input_kms_key_arn"></a> [kms\_key\_arn](#input\_kms\_key\_arn) | KMS key ARN for encryption | `string` | n/a | yes |
 | <a name="input_log_expiration_days"></a> [log\_expiration\_days](#input\_log\_expiration\_days) | Days after which the log files in S3 expire. Null keeps them forever. A longer object\_lock\_retention\_days takes precedence. On a versioned bucket S3 keeps an expired or deleted file for the same number of days again. | `number` | `90` | no |
 | <a name="input_name_prefix"></a> [name\_prefix](#input\_name\_prefix) | Prefix for resource names | `string` | n/a | yes |
@@ -110,7 +118,7 @@ No modules.
 | <a name="input_object_lock_retention_days"></a> [object\_lock\_retention\_days](#input\_object\_lock\_retention\_days) | Days for which S3 Object Lock keeps every new log file from being deleted or overwritten. Null leaves Object Lock off. AWS cannot turn Object Lock off again on a bucket or suspend its versioning, so before setting this back to null set versioning\_enabled to true, or the apply fails. Files already locked stay locked. | `number` | `null` | no |
 | <a name="input_retention_in_days"></a> [retention\_in\_days](#input\_retention\_in\_days) | CloudWatch log retention in days | `number` | `365` | no |
 | <a name="input_tamper_alarm_targets"></a> [tamper\_alarm\_targets](#input\_tamper\_alarm\_targets) | SNS topic or Lambda function ARNs that EventBridge notifies when a trail in this Region is stopped, changed or deleted, or when the policy, lock, versioning, lifecycle, encryption or public access block of the trail bucket changes. The key of each entry becomes the target ID. The topic policy or the function's permission must allow events.amazonaws.com to call it from tamper\_alarm\_rule\_arn. | `map(string)` | `{}` | no |
-| <a name="input_versioning_enabled"></a> [versioning\_enabled](#input\_versioning\_enabled) | Version the trail bucket, so that a deleted or overwritten log file can be restored. Setting object\_lock\_retention\_days turns this on as well. | `bool` | `false` | no |
+| <a name="input_versioning_enabled"></a> [versioning\_enabled](#input\_versioning\_enabled) | Version the trail bucket, so that a deleted or overwritten log file can be restored. Setting object\_lock\_retention\_days or deny\_log\_deletion turns this on as well. | `bool` | `false` | no |
 
 ## Outputs
 

@@ -12,7 +12,7 @@ locals {
   # reference aws_cloudtrail.main.arn without a dependency cycle.
   trail_arn = "arn:${data.aws_partition.current.partition}:cloudtrail:${local.region}:${data.aws_caller_identity.current.account_id}:trail/${local.trail_name}"
 
-  versioning_enabled = var.versioning_enabled || var.object_lock_retention_days != null
+  versioning_enabled = var.versioning_enabled || var.deny_log_deletion || var.object_lock_retention_days != null
 
   // Expiring a locked log file only hides it: S3 keeps and bills the version until the lock ends.
   log_expiration_days = var.log_expiration_days == null ? null : max(var.log_expiration_days, coalesce(var.object_lock_retention_days, 0))

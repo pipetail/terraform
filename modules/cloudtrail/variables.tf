@@ -32,7 +32,7 @@ variable "log_expiration_days" {
 }
 
 variable "versioning_enabled" {
-  description = "Version the trail bucket, so that a deleted or overwritten log file can be restored. Setting object_lock_retention_days turns this on as well."
+  description = "Version the trail bucket, so that a deleted or overwritten log file can be restored. Setting object_lock_retention_days or deny_log_deletion turns this on as well."
   type        = bool
   default     = false
 }
@@ -60,7 +60,7 @@ variable "object_lock_mode" {
 }
 
 variable "deny_log_deletion" {
-  description = "Deny every principal in the bucket policy to delete log files or the bucket, or to bypass a governance lock. Lifecycle rules still expire log files. A principal that may change the bucket policy can remove the statement."
+  description = "Deny every principal in the bucket policy to delete log files or the bucket, or to bypass a governance lock. This also versions the bucket, so that an overwritten log file can be restored. Lifecycle rules still expire log files. A principal that may change the bucket policy can remove the statement."
   type        = bool
   default     = false
 }

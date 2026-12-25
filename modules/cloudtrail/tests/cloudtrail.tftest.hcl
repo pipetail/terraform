@@ -325,6 +325,16 @@ run "log_deletion_can_be_denied_to_everybody" {
     condition     = length([for s in jsondecode(aws_s3_bucket_policy.cloudtrail.policy).Statement : s if s.Effect == "Allow"]) == 2
     error_message = "CloudTrail must keep its two grants."
   }
+
+  assert {
+    condition     = try(aws_s3_bucket_versioning.cloudtrail[0].versioning_configuration[0].status, null) == "Enabled"
+    error_message = "deny_log_deletion must version the bucket, or a PutObject over a log file erases it without a delete."
+  }
+
+  assert {
+    condition     = length(aws_s3_bucket_object_lock_configuration.cloudtrail) == 0
+    error_message = "deny_log_deletion must not turn on Object Lock, which cannot be turned off again."
+  }
 }
 
 run "tamper_alarm_reports_trail_and_bucket_changes" {
