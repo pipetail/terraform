@@ -137,6 +137,35 @@ run "signs_in_through_dex_behind_an_ingress" {
   }
 }
 
+run "accepts_a_reference_to_a_secret_with_secret_in_its_name" {
+  command = plan
+
+  variables {
+    dex_config = <<-EOT
+      connectors:
+        - type: github
+          config:
+            clientSecret: $github-secret:clientSecret
+        - {type: ldap, config: {bindPW: "$ldap-password:bindPW"}}
+    EOT
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.this.values[0]).dex.enabled == true
+    error_message = "A reference must pass, whatever the Secret is called."
+  }
+}
+
+run "rejects_a_literal_secret_in_json" {
+  command = plan
+
+  variables {
+    dex_config = "{\"connectors\": [{\"config\": {\"clientSecret\":\"literal\"}}]}"
+  }
+
+  expect_failures = [var.dex_config]
+}
+
 run "rejects_a_literal_client_secret" {
   command = plan
 

@@ -52,7 +52,7 @@ variable "dex_config" {
 
   validation {
     condition = var.dex_config == null ? true : alltrue([
-      for value in regexall("(?i)(?:secret|password|bindpw)[\"']?[ \\t]*:[ \\t]*[\"']?([^\\s\"']?)", var.dex_config) : value[0] == "$"
+      for value in regexall("(?i)(?:secret|password|bindpw)(?:[\"'][ \\t]*:|[ \\t]*:(?:\\s|$))[ \\t]*[\"']?([^\\s\"']?)", var.dex_config) : value[0] == "$"
     ])
     error_message = "Every secret, password and bindPW in dex_config must be a reference that starts with $, such as $argocd-dex:clientSecret."
   }
