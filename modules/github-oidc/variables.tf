@@ -4,6 +4,20 @@ variable "repository_name" {
   default     = ""
 }
 
+variable "repository_ids" {
+  type = object({
+    owner_id      = string
+    repository_id = string
+  })
+  description = "Numeric GitHub ids of the repository and its owner. A repository created, renamed or transferred after 15 July 2026 signs them in its `sub` claim (`repo:org@1/repo@2:...`), and without them the default trust matches none of its tokens. With them the default trust takes both forms. `allowed_subjects` and `plan_allowed_subjects` are used as written."
+  default     = null
+
+  validation {
+    condition     = var.repository_ids == null ? true : can(regex("^[0-9]+$", var.repository_ids.owner_id)) && can(regex("^[0-9]+$", var.repository_ids.repository_id))
+    error_message = "Set owner_id and repository_id to the numeric GitHub ids."
+  }
+}
+
 variable "allowed_subjects" {
   type        = list(string)
   description = "Exact OIDC `sub` claims allowed to assume the role, e.g. `repo:org/repo:ref:refs/heads/master`, `repo:org/repo:pull_request`, `repo:org/repo:environment:prod`. Matched with StringEquals, so wildcards are not honoured. Defaults to the repository's master branch only."
@@ -20,6 +34,19 @@ variable "job_workflow_refs" {
       for ref in var.job_workflow_refs : can(regex("^[^*?]+@[^*?]+$", ref))
     ])
     error_message = "Set job_workflow_refs to null or a non-empty list of workflow@ref values without * or ?."
+  }
+}
+
+variable "workflow_names" {
+  type        = list(string)
+  description = "Exact OIDC `workflow` claims, the `name:` of a workflow, allowed to assume the apply role (StringEquals). Null omits the check. Before a rename, apply a list with both names."
+  default     = null
+
+  validation {
+    condition = var.workflow_names == null ? true : length(var.workflow_names) > 0 && alltrue([
+      for name in var.workflow_names : can(regex("^[^*?]+$", name))
+    ])
+    error_message = "Set workflow_names to null or a non-empty list of workflow names without * or ?."
   }
 }
 
@@ -75,6 +102,19 @@ variable "plan_job_workflow_refs" {
       for ref in var.plan_job_workflow_refs : can(regex("^[^*].*@.+$", ref))
     ])
     error_message = "Set plan_job_workflow_refs to null or a non-empty list of workflow@ref patterns that do not start with *."
+  }
+}
+
+variable "plan_pull_request_actor_ids" {
+  type        = list(string)
+  description = "Numeric GitHub user ids whose pull request runs may assume the plan role. Runs of anybody else, bots included, get no plan. Null lets every pull request of the repository plan. Other subjects are not affected."
+  default     = null
+
+  validation {
+    condition = var.plan_pull_request_actor_ids == null ? true : length(var.plan_pull_request_actor_ids) > 0 && alltrue([
+      for id in var.plan_pull_request_actor_ids : can(regex("^[0-9]+$", id))
+    ])
+    error_message = "Set plan_pull_request_actor_ids to null or a non-empty list of numeric user ids."
   }
 }
 

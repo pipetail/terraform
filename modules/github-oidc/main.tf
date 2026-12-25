@@ -1,21 +1,47 @@
 locals {
-  default_branch_subject = "repo:${var.repository_name}:ref:refs/heads/${var.default_branch}"
+  repository_subject_names = concat(
+    [var.repository_name],
+    [for ids in var.repository_ids[*] : join("/", [
+      "${split("/", var.repository_name)[0]}@${ids.owner_id}",
+      "${split("/", var.repository_name)[1]}@${ids.repository_id}",
+    ])],
+  )
+
+  default_branch_subjects = [for name in local.repository_subject_names : "repo:${name}:ref:refs/heads/${var.default_branch}"]
 
   // Defaults to the default branch only. Anything wider — PR runs, other
   // branches, environments — has to be named by the caller, so widening the
   // trust is a visible diff rather than a silent property of the module.
   allowed_subjects = coalesce(
     var.allowed_subjects,
-    [local.default_branch_subject],
+    local.default_branch_subjects,
   )
 
   plan_allowed_subjects = coalesce(
     var.plan_allowed_subjects,
-    [
-      "repo:${var.repository_name}:pull_request",
-      local.default_branch_subject,
-    ],
+    concat(
+      [for name in local.repository_subject_names : "repo:${name}:pull_request"],
+      local.default_branch_subjects,
+    ),
   )
+
+  plan_gated_subjects = [
+    for subject in local.plan_allowed_subjects : subject
+    if var.plan_pull_request_actor_ids != null && can(regex(":pull_request(:|$)", subject))
+  ]
+
+  plan_trusts = [
+    for trust in [
+      {
+        subjects = [for subject in local.plan_allowed_subjects : subject if !contains(local.plan_gated_subjects, subject)]
+        claims   = {}
+      },
+      {
+        subjects = local.plan_gated_subjects
+        claims   = { "token.actions.githubusercontent.com:actor_id" = var.plan_pull_request_actor_ids }
+      },
+    ] : trust if length(trust.subjects) > 0
+  ]
 
   oidc_provider_arn = var.create_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : data.aws_iam_openid_connect_provider.github[0].arn
 
@@ -238,7 +264,8 @@ data "aws_iam_openid_connect_provider" "github" {
 }
 
 resource "aws_iam_role" "github_actions" {
-  name = var.role_name
+  name                 = var.role_name
+  max_session_duration = 3600
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -261,6 +288,9 @@ resource "aws_iam_role" "github_actions" {
             var.job_workflow_refs == null ? {} : {
               "token.actions.githubusercontent.com:job_workflow_ref" = var.job_workflow_refs
             },
+            var.workflow_names == null ? {} : {
+              "token.actions.githubusercontent.com:workflow" = var.workflow_names
+            },
           )
         }
       }
@@ -280,12 +310,13 @@ resource "aws_iam_role_policy_attachment" "github_actions" {
 resource "aws_iam_role" "plan" {
   count = var.enable_plan_role ? 1 : 0
 
-  name = var.plan_role_name
+  name                 = var.plan_role_name
+  max_session_duration = 3600
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
-      {
+      for trust in local.plan_trusts : {
         Effect = "Allow"
         Principal = {
           Federated = local.oidc_provider_arn
@@ -293,10 +324,13 @@ resource "aws_iam_role" "plan" {
         Action = "sts:AssumeRoleWithWebIdentity"
         Condition = merge(
           {
-            StringEquals = {
-              "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-              "token.actions.githubusercontent.com:sub" = local.plan_allowed_subjects
-            }
+            StringEquals = merge(
+              {
+                "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+                "token.actions.githubusercontent.com:sub" = trust.subjects
+              },
+              trust.claims,
+            )
           },
           var.plan_job_workflow_refs == null ? {} : {
             StringLike = {
