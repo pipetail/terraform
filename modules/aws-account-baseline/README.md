@@ -33,7 +33,7 @@ module "account_baseline" {
 
   guardduty_regions  = ["eu-west-1", "us-east-1"]
   guardduty_features = ["S3_DATA_EVENTS"]
-  guardduty_slack    = { lambda_function_arn = module.aws_events_to_slack.lambda_function_arn }
+  guardduty_slack    = { lambda_function_arn = "arn:aws:lambda:eu-west-1:123456789012:function:aws-events-to-slack" }
 }
 ```
 
