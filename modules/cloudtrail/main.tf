@@ -210,7 +210,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "cloudtrail" {
 
     // Expiration in a versioned bucket deletes nothing, it only adds a delete marker.
     dynamic "noncurrent_version_expiration" {
-      for_each = local.versioning_enabled && local.log_expiration_days != null ? [90] : []
+      for_each = local.versioning_enabled && local.log_expiration_days != null ? [local.log_expiration_days] : []
 
       content {
         noncurrent_days = noncurrent_version_expiration.value

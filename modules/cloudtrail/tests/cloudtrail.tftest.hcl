@@ -253,8 +253,8 @@ run "object_lock_versions_the_bucket_and_delays_the_expiry" {
   }
 
   assert {
-    condition     = one([for r in aws_s3_bucket_lifecycle_configuration.cloudtrail.rule : r.noncurrent_version_expiration[0].noncurrent_days if r.id == "log"]) == 90
-    error_message = "Expired log files must leave a versioned bucket, 90 days after they expire or are deleted."
+    condition     = one([for r in aws_s3_bucket_lifecycle_configuration.cloudtrail.rule : r.noncurrent_version_expiration[0].noncurrent_days if r.id == "log"]) == 365
+    error_message = "A log file that somebody deletes must stay restorable for as long as log files are kept, and an expired one must leave the bucket in the end."
   }
 
   assert {
@@ -371,11 +371,11 @@ run "tamper_alarm_reports_trail_and_bucket_changes" {
   }
 }
 
-run "rejects_an_expiry_before_glacier_and_an_unknown_lock_mode" {
+run "rejects_an_expiry_under_90_days_and_an_unknown_lock_mode" {
   command = plan
 
   variables {
-    log_expiration_days        = 60
+    log_expiration_days        = 89
     object_lock_mode           = "NONE"
     object_lock_retention_days = 0
   }

@@ -21,13 +21,13 @@ variable "cloudwatch_role_name" {
 }
 
 variable "log_expiration_days" {
-  description = "Days after which the log files in S3 expire. Null keeps them forever. A longer object_lock_retention_days takes precedence. On a versioned bucket S3 deletes an expired or deleted file 90 days later."
+  description = "Days after which the log files in S3 expire. Null keeps them forever. A longer object_lock_retention_days takes precedence. On a versioned bucket S3 keeps an expired or deleted file for the same number of days again."
   type        = number
   default     = 90
 
   validation {
-    condition     = var.log_expiration_days == null ? true : var.log_expiration_days > 60
-    error_message = "The log_expiration_days value must be greater than 60, the day on which log files move to Glacier, or null."
+    condition     = var.log_expiration_days == null ? true : var.log_expiration_days >= 90
+    error_message = "The log_expiration_days value must be at least 90, or null."
   }
 }
 

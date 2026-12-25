@@ -48,7 +48,7 @@ resource "aws_lambda_permission" "cloudtrail_tamper" {
 ```
 
 - Object Lock applies to log files written after it is on. Older files can still be deleted, and
-  versioning keeps a deleted one restorable for 90 days. AWS cannot turn Object Lock off again on a
+  versioning keeps a deleted one restorable for as many days as log files are kept. AWS cannot turn Object Lock off again on a
   bucket. Start with `GOVERNANCE`. Under `COMPLIANCE` a file cannot be removed before its
   retention ends unless the AWS account is closed.
 - `deny_log_deletion` does not stop the lifecycle rules. To delete the bucket or a log file on
@@ -104,7 +104,7 @@ No modules.
 | <a name="input_cloudwatch_role_name"></a> [cloudwatch\_role\_name](#input\_cloudwatch\_role\_name) | Name of the IAM role CloudTrail assumes to deliver events to CloudWatch Logs. IAM role names are unique per account, so set a distinct name for each instance of this module in one account. | `string` | `"cloudtrail-cloudwatch"` | no |
 | <a name="input_deny_log_deletion"></a> [deny\_log\_deletion](#input\_deny\_log\_deletion) | Deny every principal in the bucket policy to delete log files or the bucket, or to bypass a governance lock. Lifecycle rules still expire log files. A principal that may change the bucket policy can remove the statement. | `bool` | `false` | no |
 | <a name="input_kms_key_arn"></a> [kms\_key\_arn](#input\_kms\_key\_arn) | KMS key ARN for encryption | `string` | n/a | yes |
-| <a name="input_log_expiration_days"></a> [log\_expiration\_days](#input\_log\_expiration\_days) | Days after which the log files in S3 expire. Null keeps them forever. A longer object\_lock\_retention\_days takes precedence. On a versioned bucket S3 deletes an expired or deleted file 90 days later. | `number` | `90` | no |
+| <a name="input_log_expiration_days"></a> [log\_expiration\_days](#input\_log\_expiration\_days) | Days after which the log files in S3 expire. Null keeps them forever. A longer object\_lock\_retention\_days takes precedence. On a versioned bucket S3 keeps an expired or deleted file for the same number of days again. | `number` | `90` | no |
 | <a name="input_name_prefix"></a> [name\_prefix](#input\_name\_prefix) | Prefix for resource names | `string` | n/a | yes |
 | <a name="input_object_lock_mode"></a> [object\_lock\_mode](#input\_object\_lock\_mode) | GOVERNANCE lets a principal with s3:BypassGovernanceRetention delete a locked log file. COMPLIANCE lets nobody delete it before the retention ends, the root user included. | `string` | `"GOVERNANCE"` | no |
 | <a name="input_object_lock_retention_days"></a> [object\_lock\_retention\_days](#input\_object\_lock\_retention\_days) | Days for which S3 Object Lock keeps every new log file from being deleted or overwritten. Null leaves Object Lock off. AWS cannot turn Object Lock off again on a bucket or suspend its versioning, so before setting this back to null set versioning\_enabled to true, or the apply fails. Files already locked stay locked. | `number` | `null` | no |
