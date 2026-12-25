@@ -23,11 +23,6 @@ repos:
     hooks:
       - id: shellcheck
 
-  - repo: https://github.com/cisagov/pre-commit-packer
-    rev: v0.3.1
-    hooks:
-      - id: packer_fmt
-
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:

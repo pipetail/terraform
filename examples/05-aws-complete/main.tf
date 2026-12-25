@@ -4,11 +4,6 @@ provider "aws" {
   region = var.region
 }
 
-provider "aws" {
-  region = "us-east-1"
-  alias  = "virginia"
-}
-
 data "aws_eks_cluster" "main" {
   name       = module.eks.cluster_name
   depends_on = [module.eks.cluster_name]

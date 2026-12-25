@@ -31,7 +31,7 @@ Every workflow lives in [`.github/workflows`](../.github/workflows). Every actio
 
 ## pre-commit
 
-Install once with `pre-commit install`. The hooks run on the files each commit changes. The configuration is [`.pre-commit-config.yaml`](../.pre-commit-config.yaml). It covers formatting (`terraform fmt`, `packer fmt`, `shfmt`, `opa fmt`), validation (`terraform validate`, tflint, checkov, the GitHub workflow schemas), the conftest policies and their unit tests, terraform-docs for module READMEs, shellcheck, and the usual file hygiene hooks.
+Install once with `pre-commit install`. The hooks run on the files each commit changes. The configuration is [`.pre-commit-config.yaml`](../.pre-commit-config.yaml). It covers formatting (`terraform fmt`, `shfmt`, `opa fmt`), validation (`terraform validate`, tflint, checkov, the GitHub workflow schemas), the conftest policies and their unit tests, terraform-docs for module READMEs, shellcheck, and the usual file hygiene hooks.
 
 Run everything by hand with `pre-commit run --all-files`.
 
