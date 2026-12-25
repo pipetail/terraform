@@ -127,7 +127,7 @@ plan_job_workflow_refs = [
 
 ```hcl
 module "github_oidc" {
-  source = "github.com/pipetail/terraform//modules/github-oidc?ref=github-oidc-v1.2.0"
+  source = "github.com/pipetail/terraform//modules/github-oidc?ref=github-oidc-v1.3.0"
 
   repository_name = "example-org/example-repo"
 }
@@ -137,7 +137,7 @@ With a plan role for pull requests and the admin role on `main` only:
 
 ```hcl
 module "github_oidc" {
-  source = "github.com/pipetail/terraform//modules/github-oidc?ref=github-oidc-v1.2.0"
+  source = "github.com/pipetail/terraform//modules/github-oidc?ref=github-oidc-v1.3.0"
 
   repository_name = "example-org/example-repo"
   default_branch  = "main"

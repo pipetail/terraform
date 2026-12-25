@@ -15,7 +15,7 @@ role defaults to `cloudtrail-cloudwatch` regardless of the prefix or Region.
 
 ```hcl
 module "cloudtrail" {
-  source = "github.com/pipetail/terraform//modules/cloudtrail?ref=cloudtrail-v1.0.3"
+  source = "github.com/pipetail/terraform//modules/cloudtrail?ref=cloudtrail-v1.1.0"
 
   name_prefix = "example"
   kms_key_arn = "arn:aws:kms:eu-west-1:123456789012:key/00000000-0000-0000-0000-000000000000"
@@ -28,7 +28,7 @@ These controls are off by default.
 
 ```hcl
 module "cloudtrail" {
-  source = "github.com/pipetail/terraform//modules/cloudtrail?ref=cloudtrail-v1.0.3"
+  source = "github.com/pipetail/terraform//modules/cloudtrail?ref=cloudtrail-v1.1.0"
 
   name_prefix = "example"
   kms_key_arn = "arn:aws:kms:eu-west-1:123456789012:key/00000000-0000-0000-0000-000000000000"
