@@ -484,3 +484,86 @@ run "regional_checks_follow_configured_regions" {
     error_message = "Resource ARNs must retain the account and resource types without expanding each region."
   }
 }
+
+run "forwards_no_events_by_default" {
+  command = plan
+
+  variables {
+    cloudtrail_enabled = true
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_event_rule.cloudtrail_forward) == 0 && length(aws_iam_role.cloudtrail_forward) == 0
+    error_message = "Without cloudtrail_forward_regions the module must create nothing in another region."
+  }
+}
+
+run "forwards_iam_calls_and_logins_from_other_regions" {
+  command = plan
+
+  variables {
+    cloudtrail_enabled         = true
+    cloudtrail_forward_regions = ["us-east-1", "us-east-2", "eu-central-1"]
+  }
+
+  assert {
+    condition     = { for key, rule in aws_cloudwatch_event_rule.cloudtrail_forward : key => rule.region } == { "us-east-1" = "us-east-1", "us-east-2" = "us-east-2" }
+    error_message = "Each other region needs its own rule. The module's region must have none, or its events would arrive twice."
+  }
+
+  assert {
+    condition     = alltrue([for key, target in aws_cloudwatch_event_target.cloudtrail_forward : target.region == key && target.arn == "arn:aws:events:eu-central-1:123456789012:event-bus/default"])
+    error_message = "Every rule must send to the default bus of the module's region, where the CloudTrail rules match."
+  }
+
+  assert {
+    condition = jsondecode(aws_cloudwatch_event_rule.cloudtrail_forward["us-east-1"].event_pattern) == {
+      region = ["us-east-1"]
+      "$or" = [
+        {
+          "detail-type" = ["AWS API Call via CloudTrail"]
+          source        = ["aws.iam"]
+          detail        = { eventName = jsondecode(aws_cloudwatch_event_rule.cloudtrail_api_calls[0].event_pattern).detail.eventName }
+        },
+        {
+          "detail-type" = ["AWS Console Sign In via CloudTrail"]
+          detail        = { eventName = ["ConsoleLogin"] }
+        },
+      ]
+    }
+    error_message = "The rule must forward only the region's own IAM calls and logins, and the same calls that the API rule reports."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.cloudtrail_forward[0].assume_role_policy).Statement[0].Condition.StringEquals == {
+      "aws:SourceAccount" = "123456789012"
+      "aws:SourceArn" = [
+        "arn:aws:events:us-east-1:123456789012:rule/aws-events-to-slack-cloudtrail-forward",
+        "arn:aws:events:us-east-2:123456789012:rule/aws-events-to-slack-cloudtrail-forward",
+      ]
+    }
+    error_message = "Only the forwarding rules may assume the role."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role_policy.cloudtrail_forward[0].policy).Statement == [{
+      Effect   = "Allow"
+      Action   = "events:PutEvents"
+      Resource = "arn:aws:events:eu-central-1:123456789012:event-bus/default"
+    }]
+    error_message = "The role may only put events on the default bus of the module's region."
+  }
+}
+
+run "forwards_nothing_without_cloudtrail" {
+  command = plan
+
+  variables {
+    cloudtrail_forward_regions = ["us-east-1"]
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_event_rule.cloudtrail_forward) == 0
+    error_message = "Without cloudtrail_enabled no rule matches the forwarded events, so nothing may be forwarded."
+  }
+}
