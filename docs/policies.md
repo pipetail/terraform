@@ -18,7 +18,7 @@ Run them locally:
 
 ```bash
 conftest verify --policy conftest-policies/
-conftest test --parser hcl2 --policy conftest-policies/ modules/kms/main.tf
+conftest test --parser hcl2 --policy conftest-policies/ modules/cloudtrail/main.tf
 ```
 
 To add a policy, write `deny_` rules in a new `.rego` file, add a `_test.rego` next to it, then run `conftest verify` and `opa fmt -w conftest-policies/`.

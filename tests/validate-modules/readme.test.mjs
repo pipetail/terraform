@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -27,10 +27,6 @@ test("README module calls", { skip: !process.env.VALIDATE_READMES }, async (t) =
           return JSON.stringify(resolve(path));
         });
         assert.notEqual(config, code, "Expected a pinned module source");
-        if (dir === "modules/wireguard-ec2") {
-          const template = "wireguard-user-data.sh.tftpl";
-          copyFileSync(join("examples/04-aws-wireguard-vpn", template), join(cwd, template));
-        }
         writeFileSync(join(cwd, "main.tf"), config);
         for (const args of [["init", "-backend=false", "-input=false"], ["validate"]]) {
           execFileSync("terraform", [...args, "-no-color"], {
