@@ -9,7 +9,15 @@ a VPC is enough and a managed Client VPN endpoint is not needed.
 
 ## Usage
 
+Copy [wireguard-user-data.sh.tftpl](../../examples/04-aws-wireguard-vpn/wireguard-user-data.sh.tftpl)
+next to the calling configuration. Set `wireguard_public_key` to the server public key
+that matches the private key in Secrets Manager. Replace the example secret ARN and Region.
+
 ```hcl
+variable "wireguard_public_key" {
+  type = string
+}
+
 module "wireguard" {
   source = "github.com/pipetail/terraform//modules/wireguard-ec2?ref=wireguard-ec2-v1.0.2"
 
@@ -18,7 +26,13 @@ module "wireguard" {
   port                 = 51820
   ami_id               = "ami-0123456789abcdef0"
   iam_instance_profile = "example-wireguard"
-  user_data            = file("${path.module}/wireguard-user-data.sh")
+  user_data = templatefile("${path.module}/wireguard-user-data.sh.tftpl", {
+    runtime_config = jsonencode({
+      public_key = var.wireguard_public_key
+      region     = "eu-west-1"
+      secret_arn = "arn:aws:secretsmanager:eu-west-1:123456789012:secret:wireguard-AbCdEf"
+    })
+  })
 }
 ```
 

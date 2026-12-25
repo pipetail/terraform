@@ -5,8 +5,11 @@ CloudWatch Logs log group it also delivers to, all encrypted with the KMS key yo
 objects move to Standard-IA after 30 days and Glacier after 60, and expire after
 `log_expiration_days`, 90 by default. The key
 policy must let CloudTrail and CloudWatch Logs use the key; the [kms](../kms) module grants that
-through `cloudtrail_trail_arns` and `cloudwatch_log_group_arn_patterns`. The IAM role for log
-delivery has the fixed name `cloudtrail-cloudwatch`, so use one instance per account.
+through `cloudtrail_trail_arns` and `cloudwatch_log_group_arn_patterns`.
+
+For each additional trail in the same account, choose a distinct `name_prefix` for the
+trail, bucket and log group. Set a distinct `cloudwatch_role_name` as well. The delivery
+role defaults to `cloudtrail-cloudwatch` regardless of the prefix or Region.
 
 ## Usage
 
