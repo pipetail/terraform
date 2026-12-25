@@ -372,10 +372,10 @@ run "plan_role_is_denied_stored_data" {
 
   assert {
     condition = length(setsubtract(
-      ["rds:DownloadDBLogFilePortion", "rds:DownloadCompleteDBLogFile", "sqs:ReceiveMessage", "logs:GetLogEvents", "dynamodb:Scan", "ssm:GetCommandInvocation", "lambda:GetFunction"],
+      ["rds:DownloadDBLogFilePortion", "rds:DownloadCompleteDBLogFile", "sqs:ReceiveMessage", "logs:GetLogEvents", "dynamodb:Scan", "dynamodb:SearchVectors", "ssm:GetCommandInvocation", "ssm:GetAutomationExecution", "ssm:DescribeAutomationStepExecutions", "lambda:GetFunction"],
       one([for s in jsondecode(aws_iam_role_policy.plan[0].policy).Statement : s.Action if s.Sid == "NoRuntimeData"]),
     )) == 0
-    error_message = "Database logs, queued messages, log events, table scans, command output and plan_denied_actions must be denied."
+    error_message = "Database logs, queued messages, log events, table scans, vector searches, command and automation output and plan_denied_actions must be denied."
   }
 
   assert {

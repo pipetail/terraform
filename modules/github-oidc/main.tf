@@ -40,7 +40,9 @@ locals {
     "dynamodb:GetRecords",
     "dynamodb:PartiQLSelect",
     "dynamodb:Query",
+    "dynamodb:ReadDataForReplication",
     "dynamodb:Scan",
+    "dynamodb:SearchVectors",
     "ec2:GetConsoleOutput",
     "ec2:GetConsoleScreenshot",
     "ecs:DescribeTasks",
@@ -56,6 +58,8 @@ locals {
     "rds:DownloadDBLogFilePortion",
     // A receive also hides the message from the queue's own consumer.
     "sqs:ReceiveMessage",
+    "ssm:DescribeAutomationStepExecutions",
+    "ssm:GetAutomationExecution",
     "ssm:GetCommandInvocation",
     "ssm:ListCommandInvocations",
     "states:DescribeExecution",

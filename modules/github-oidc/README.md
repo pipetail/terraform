@@ -50,6 +50,13 @@ plan_denied_actions = [
 ]
 ```
 
+The denies cover the services above, not all that `ReadOnlyAccess` can read. Among others the plan
+role still reads documents in OpenSearch (`es:ESHttpGet`), rows in Keyspaces (`cassandra:Select`) and
+SimpleDB (`sdb:Select`), Athena results (`athena:GetQueryResults`, `athena:GetQueryResultsStream`),
+S3 Tables and S3 Vectors (`s3tables:GetTableData`, `s3vectors:GetVectors`, `s3vectors:QueryVectors`),
+container images (`ecr:GetDownloadUrlForLayer`) and CodeCommit code (`codecommit:GitPull`). Add those
+of the services that the account uses to `plan_denied_actions`.
+
 Only the plan role changes, so the apply role can always turn this off again. A plan that fails with
 `explicit deny` names the action and the resource. Add the resource to the matching list.
 
