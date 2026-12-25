@@ -44,8 +44,8 @@ module "certificate" {
 ```
 
 A certificate for the same names in one more Region of the account shares the validation records of
-the first one. Give that second call `create_validation_records = false`, so that a destroy of one
-call cannot remove the records the other one renews by.
+the first one. Leave `create_validation_records` on in exactly one call, the one that is removed last,
+because ACM renews every copy by these records.
 
 ## Example
 
