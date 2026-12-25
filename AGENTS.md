@@ -1,12 +1,12 @@
 # AGENTS.md
 
-Rules for anyone, human or agent, changing this repo. Each rule below is enforced by CI or by the release process, and the check that enforces it is named.
+Rules for anyone, human or agent, changing this repo.
 
 ## Layout
 
 - `modules/<name>/`: reusable modules. Each is released on its own as `<name>-vX.Y.Z`.
 - `modules/<name>/tests/*.tftest.hcl`: the module's `terraform test` suite, with mock providers.
-- `examples/NN-<name>/`: Terraform roots with their own state. They are planned on PRs and applied on merge, except example 05, which is plan-only.
+- `examples/NN-<name>/`: Terraform roots with their own state. They are planned on PRs and applied on merge, except example 05, which is plan-only, and example 07, which a weekly workflow applies and destroys.
 - `conftest-policies/`: OPA policies with a `_test.rego` next to each one.
 - `src/<lambda>/`: Lambda source. It is packaged by `scripts/package-lambdas.sh` and shipped as a GitHub release asset, never committed as a zip.
 - `docs/`: how CI, policies and conventions work.
@@ -19,11 +19,11 @@ Rules for anyone, human or agent, changing this repo. Each rule below is enforce
 
 ## Terraform
 
-- State changes go in the root's `migrations.tf` as `moved {}`, `import {}` or `removed {}` blocks. The file only grows. `import {}` blocks are skipped once the resource is in state, so never delete them as done. To change a resource's type, pair `removed { lifecycle { destroy = false } }` with an `import {}` for the new type.
+- State changes go in the root's `migrations.tf` as `moved {}`, `import {}` or `removed {}` blocks. The file only grows. `import {}` blocks are skipped once the resource is in state, so never delete them as done, only together with the resource they target. To change a resource's type, pair `removed { lifecycle { destroy = false } }` with an `import {}` for the new type.
 - Write every AWS policy with `jsonencode()`. `conftest-policies/json_policy.rego` rejects `data "aws_iam_policy_document"` and raw JSON heredocs.
 - Put a `#checkov:skip=CKV_XXX:reason` inside the resource or module block, after the opening brace. Checkov ignores it above the block.
 - Name template files `*.tftpl`.
-- After any provider change, regenerate the lock file for all five platforms. `terraform-lock.yaml` fails otherwise:
+- After any provider change, regenerate the lock file for all five platforms:
 
   ```
   terraform providers lock -platform=windows_amd64 -platform=darwin_amd64 -platform=linux_amd64 -platform=darwin_arm64 -platform=linux_arm64

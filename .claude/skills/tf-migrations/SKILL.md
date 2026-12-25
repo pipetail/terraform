@@ -22,8 +22,6 @@ propose deleting one in a review or a cleanup PR.
 without it, and a "No changes" plan after deleting one proves nothing. The block is still needed by
 any state that has not seen it yet, such as a fresh copy of an example.
 
-If a comment in a `migrations.tf` says applied imports can be removed, this rule wins.
-
 One exception: when you delete a resource from config, also delete any `import {}` whose `to` points
 at it. An import with no matching resource fails the plan. Say so in the PR.
 
@@ -86,8 +84,8 @@ per resource type; the provider docs list it under "Import".
 
 ## Check the plan
 
-Every example root is planned on the PR, and the plan is posted as a PR comment. Read it before
-asking for a merge, because merging applies it:
+Each example root the PR affects is planned, and the plan is posted as a PR comment. Read it before
+asking for a merge, because merging applies it, except for examples 05 and 07:
 
 - a `moved {}` shows the resource "has moved to" its new address, with no destroy and no create
 - an `import {}` shows "will be imported", with no diff or only the diff you intended
