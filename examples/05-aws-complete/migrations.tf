@@ -117,3 +117,13 @@ moved {
 #   to = kubernetes_namespace_v1.monitoring
 #   id = "monitoring"
 # }
+
+moved {
+  from = aws_ec2_instance_metadata_defaults.main
+  to   = module.account_baseline.aws_ec2_instance_metadata_defaults.this["eu-west-1"]
+}
+
+moved {
+  from = aws_ec2_instance_metadata_defaults.virginia
+  to   = module.account_baseline.aws_ec2_instance_metadata_defaults.this["us-east-1"]
+}

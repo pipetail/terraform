@@ -69,7 +69,7 @@ variable "password_policy_enabled" {
 }
 
 variable "password_policy" {
-  description = "Settings of the password policy. All four character classes are always required. max_age_days expires passwords, present ones included, and is unset by default."
+  description = "Settings of the password policy. All four character classes are always required. max_age_days expires passwords, present ones included. Unset, a new policy has no expiry and an imported one keeps its own."
   type = object({
     minimum_length   = optional(number, 14)
     reuse_prevention = optional(number, 24)
@@ -131,7 +131,7 @@ variable "guardduty_feature_options" {
 }
 
 variable "guardduty_minimum_severity" {
-  description = "Lowest GuardDuty severity that is published to the SNS topics. 4 is medium, 7 is high."
+  description = "Lowest GuardDuty severity that is published to the SNS topics. 4 is medium, 7 is high. Lower findings stay in the GuardDuty console. 1 publishes all."
   type        = number
   default     = 4
 }

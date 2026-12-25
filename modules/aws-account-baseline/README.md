@@ -47,8 +47,9 @@ resource.
 - GuardDuty runs only in `guardduty_regions`. Include `us-east-1`, where the events of global
   services such as IAM are recorded.
 
-The default security group is closed only in the default VPC of each Region. Other VPCs belong to
-the code that creates them.
+The default security group is closed only in the default VPC of each Region. Close the one of any
+other VPC in the code that creates the VPC, because two owners of one group overwrite each other.
+The terraform-aws-modules/vpc module does it by default.
 
 ## GuardDuty cost
 
@@ -78,7 +79,8 @@ Removing it from `guardduty_regions` deletes them. Export them first if an incid
 
 ## Findings
 
-GuardDuty findings go through an EventBridge rule to one SNS topic per Region. `guardduty_slack`
+GuardDuty findings of medium severity and higher go through an EventBridge rule to one SNS topic
+per Region. The lower ones stay in the console, unless `guardduty_minimum_severity` is 1. `guardduty_slack`
 subscribes the function of the [aws-events-to-slack](../aws-events-to-slack) module, which formats
 them. One function serves all Regions. Other subscribers can use the `guardduty_topic_arns` output.
 
@@ -174,14 +176,14 @@ removed {
 ## Requirements
 
 | Name | Version |
-| ---- | ------- |
+|------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.3.0 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 6.70.0, < 7.0.0 |
 
 ## Providers
 
 | Name | Version |
-| ---- | ------- |
+|------|---------|
 | <a name="provider_aws"></a> [aws](#provider\_aws) | >= 6.70.0, < 7.0.0 |
 
 ## Modules
@@ -191,7 +193,7 @@ No modules.
 ## Resources
 
 | Name | Type |
-| ---- | ---- |
+|------|------|
 | [aws_accessanalyzer_analyzer.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/accessanalyzer_analyzer) | resource |
 | [aws_cloudwatch_event_rule.guardduty_findings](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
 | [aws_cloudwatch_event_target.guardduty_findings](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_target) | resource |
@@ -214,7 +216,7 @@ No modules.
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-| ---- | ----------- | ---- | ------- | :------: |
+|------|-------------|------|---------|:--------:|
 | <a name="input_access_analyzer_enabled"></a> [access\_analyzer\_enabled](#input\_access\_analyzer\_enabled) | Create an IAM Access Analyzer for external access, with the account as its zone of trust. AWS allows one per account and Region. | `bool` | `false` | no |
 | <a name="input_access_analyzer_name"></a> [access\_analyzer\_name](#input\_access\_analyzer\_name) | Name of the analyzer in each Region. Set it to the present name when adopting an analyzer, because a new name replaces it. | `string` | `"account"` | no |
 | <a name="input_default_security_groups_closed"></a> [default\_security\_groups\_closed](#input\_default\_security\_groups\_closed) | Remove every rule from the default security group of the default VPC in each Region. Anything that still uses that group loses its traffic. Regions without a default VPC are skipped. | `bool` | `false` | no |
@@ -222,7 +224,7 @@ No modules.
 | <a name="input_ebs_snapshot_public_access_blocked"></a> [ebs\_snapshot\_public\_access\_blocked](#input\_ebs\_snapshot\_public\_access\_blocked) | Block public sharing of EBS snapshots. Snapshots that are public now stop being public until this is turned off again. Sharing with named accounts still works, and public AMIs are not affected. | `bool` | `false` | no |
 | <a name="input_guardduty_feature_options"></a> [guardduty\_feature\_options](#input\_guardduty\_feature\_options) | Sub-settings to turn on for an enabled feature. EC2\_AGENT\_MANAGEMENT, ECS\_FARGATE\_AGENT\_MANAGEMENT and EKS\_ADDON\_MANAGEMENT let GuardDuty install the agent of RUNTIME\_MONITORING. RDS\_DATA\_RISK adds query analysis to RDS\_LOGIN\_EVENTS and costs about three times as much on top. Each one left out is turned off. | `set(string)` | `[]` | no |
 | <a name="input_guardduty_features"></a> [guardduty\_features](#input\_guardduty\_features) | Paid GuardDuty features to turn on in every GuardDuty Region: S3\_DATA\_EVENTS, EKS\_AUDIT\_LOGS, EBS\_MALWARE\_PROTECTION, RDS\_LOGIN\_EVENTS, LAMBDA\_NETWORK\_LOGS, RUNTIME\_MONITORING, AI\_PROTECTION. Each feature left out is turned off. The foundational analysis of CloudTrail management events, VPC flow logs and DNS logs is always on. | `set(string)` | `[]` | no |
-| <a name="input_guardduty_minimum_severity"></a> [guardduty\_minimum\_severity](#input\_guardduty\_minimum\_severity) | Lowest GuardDuty severity that is published to the SNS topics. 4 is medium, 7 is high. | `number` | `4` | no |
+| <a name="input_guardduty_minimum_severity"></a> [guardduty\_minimum\_severity](#input\_guardduty\_minimum\_severity) | Lowest GuardDuty severity that is published to the SNS topics. 4 is medium, 7 is high. Lower findings stay in the GuardDuty console. 1 publishes all. | `number` | `4` | no |
 | <a name="input_guardduty_regions"></a> [guardduty\_regions](#input\_guardduty\_regions) | Regions with a GuardDuty detector. Empty means no GuardDuty. Removing a Region deletes its detector and all its findings. Use guardduty\_suspended\_regions to stop the cost and keep them. | `set(string)` | `[]` | no |
 | <a name="input_guardduty_rule_name"></a> [guardduty\_rule\_name](#input\_guardduty\_rule\_name) | Name of the EventBridge rule for findings in each GuardDuty Region | `string` | `"guardduty-findings"` | no |
 | <a name="input_guardduty_slack"></a> [guardduty\_slack](#input\_guardduty\_slack) | Function that posts the findings to Slack: the lambda\_function\_arn output of the aws-events-to-slack module. It must be in this account and may be in another Region. | <pre>object({<br/>    lambda_function_arn = string<br/>  })</pre> | `null` | no |
@@ -230,7 +232,7 @@ No modules.
 | <a name="input_guardduty_topic_name"></a> [guardduty\_topic\_name](#input\_guardduty\_topic\_name) | Name of the SNS topic for findings in each GuardDuty Region. Set it to the present name when adopting a topic, because a new name replaces the topic and drops its subscribers. | `string` | `"guardduty-findings"` | no |
 | <a name="input_imds_hop_limit"></a> [imds\_hop\_limit](#input\_imds\_hop\_limit) | Account default for the IMDS hop limit, used only with imdsv2\_required. It reaches every launch template that sets no hop limit of its own. A limit of 2 lets a container on a bridge network read the instance role. The default sets no preference. | `number` | `null` | no |
 | <a name="input_imdsv2_required"></a> [imdsv2\_required](#input\_imdsv2\_required) | Require IMDSv2 on new instances that do not set http\_tokens themselves. Running instances do not change. Software that speaks only IMDSv1 loses its credentials on such an instance. | `bool` | `false` | no |
-| <a name="input_password_policy"></a> [password\_policy](#input\_password\_policy) | Settings of the password policy. All four character classes are always required. max\_age\_days expires passwords, present ones included, and is unset by default. | <pre>object({<br/>    minimum_length   = optional(number, 14)<br/>    reuse_prevention = optional(number, 24)<br/>    max_age_days     = optional(number)<br/>  })</pre> | `{}` | no |
+| <a name="input_password_policy"></a> [password\_policy](#input\_password\_policy) | Settings of the password policy. All four character classes are always required. max\_age\_days expires passwords, present ones included. Unset, a new policy has no expiry and an imported one keeps its own. | <pre>object({<br/>    minimum_length   = optional(number, 14)<br/>    reuse_prevention = optional(number, 24)<br/>    max_age_days     = optional(number)<br/>  })</pre> | `{}` | no |
 | <a name="input_password_policy_enabled"></a> [password\_policy\_enabled](#input\_password\_policy\_enabled) | Manage the password policy for IAM users. It replaces the whole policy the account has now. A present password is checked against it only when the user changes it, except for max\_age\_days. | `bool` | `false` | no |
 | <a name="input_regions"></a> [regions](#input\_regions) | Regions the regional controls apply to, except GuardDuty, which has guardduty\_regions. The default is every Region enabled in the account, so a Region opted in later is covered by the next apply. Pass a list when a service control policy denies some Regions. | `set(string)` | `null` | no |
 | <a name="input_s3_public_access_blocked"></a> [s3\_public\_access\_blocked](#input\_s3\_public\_access\_blocked) | Turn on all four S3 Block Public Access settings for the whole account. Every bucket that serves objects through a public policy or ACL stops doing so. | `bool` | `false` | no |
@@ -238,7 +240,7 @@ No modules.
 ## Outputs
 
 | Name | Description |
-| ---- | ----------- |
+|------|-------------|
 | <a name="output_access_analyzer_arns"></a> [access\_analyzer\_arns](#output\_access\_analyzer\_arns) | Analyzer ARN by Region |
 | <a name="output_guardduty_detector_ids"></a> [guardduty\_detector\_ids](#output\_guardduty\_detector\_ids) | GuardDuty detector ID by Region |
 | <a name="output_guardduty_topic_arns"></a> [guardduty\_topic\_arns](#output\_guardduty\_topic\_arns) | ARN of the SNS topic with GuardDuty findings by Region, for further subscribers |
