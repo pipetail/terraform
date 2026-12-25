@@ -12,6 +12,7 @@ on:
       - main
     paths:
       - "**/versions.tf"
+      - "examples/**/*.tf"
       - "**/.terraform.lock.hcl"
       - "renovate.json"
       - ".github/workflows/terraform-lock.yaml"
