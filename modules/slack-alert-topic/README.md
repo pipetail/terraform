@@ -16,7 +16,10 @@ module "alert_topic" {
   lambda_function_arn = "arn:aws:lambda:eu-west-1:123456789012:function:aws-events-to-slack"
 
   rds_event_subscriptions = {
-    instances = { source_type = "db-instance", event_categories = ["failover", "maintenance"] }
+    instances = {
+      source_type      = "db-instance"
+      event_categories = ["availability", "failover", "failure", "low storage"]
+    }
   }
 }
 ```
