@@ -169,3 +169,9 @@ variable "rds_monitoring_enabled" {
   type        = bool
   default     = false
 }
+
+variable "backup_failures_enabled" {
+  description = "Post AWS Backup jobs and copy jobs that failed, were aborted or expired to Slack. Covers the jobs of the region of this instance."
+  type        = bool
+  default     = false
+}

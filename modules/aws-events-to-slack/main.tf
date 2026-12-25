@@ -342,6 +342,42 @@ resource "aws_lambda_permission" "eventbridge_health" {
   source_arn    = aws_cloudwatch_event_rule.health_events.arn
 }
 
+resource "aws_cloudwatch_event_rule" "backup_failures" {
+  count       = var.backup_failures_enabled ? 1 : 0
+  name        = "${local.name}-backup-failures"
+  description = "Capture AWS Backup jobs that made no recovery point"
+
+  event_pattern = jsonencode({
+    source      = ["aws.backup"]
+    detail-type = ["Backup Job State Change", "Copy Job State Change"]
+    detail = {
+      state = ["FAILED", "ABORTED", "EXPIRED"]
+    }
+  })
+
+  lifecycle {
+    precondition {
+      condition     = tonumber(split(".", var.lambda_version)[1]) >= 3
+      error_message = "backup_failures_enabled needs lambda_version 2.3.0 or newer. An older package drops the events."
+    }
+  }
+}
+
+resource "aws_cloudwatch_event_target" "backup_failures" {
+  count = var.backup_failures_enabled ? 1 : 0
+  rule  = aws_cloudwatch_event_rule.backup_failures[0].name
+  arn   = aws_lambda_function.this.arn
+}
+
+resource "aws_lambda_permission" "eventbridge_backup_failures" {
+  count         = var.backup_failures_enabled ? 1 : 0
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.this.function_name
+  principal     = "events.amazonaws.com"
+  statement_id  = "AllowBackupFailuresEventBridge"
+  source_arn    = aws_cloudwatch_event_rule.backup_failures[0].arn
+}
+
 resource "aws_kms_key" "notifications" {
   description         = "SNS notification topics for ${local.name}"
   enable_key_rotation = true
