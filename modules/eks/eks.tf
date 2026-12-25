@@ -162,10 +162,10 @@ locals {
   }
 }
 
-# AmazonSSMManagedInstanceCore also allows State Manager, Inventory and Parameter Store reads.
+# Not AmazonSSMManagedInstanceCore: it also grants State Manager, Inventory and Parameter Store reads.
 resource "aws_iam_policy" "session_manager" {
-  #checkov:skip=CKV_AWS_355:The Session Manager agent actions support no resource-level permissions
-  #checkov:skip=CKV_AWS_290:The Session Manager agent actions support no resource-level permissions
+  #checkov:skip=CKV_AWS_355:CreateControlChannel, CreateDataChannel and OpenControlChannel accept only Resource "*"
+  #checkov:skip=CKV_AWS_290:CreateControlChannel, CreateDataChannel and OpenControlChannel accept only Resource "*"
   name_prefix = "${substr(var.name, 0, 80)}-session-manager-"
   description = "Session Manager access for the worker nodes of ${var.name}"
 
