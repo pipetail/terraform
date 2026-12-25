@@ -57,7 +57,9 @@ resource "aws_lambda_permission" "cloudtrail_tamper" {
   retention, and no AWS page found says that CloudTrail sends one.
 - `deny_log_deletion` turns versioning on, because a principal with `s3:PutObject` could otherwise
   empty a log file by writing over it. It does not stop the lifecycle rules. To delete the bucket
-  or a log file on purpose, set it to `false` first.
+  or a log file on purpose, set it to `false` first and keep `versioning_enabled = true`. Otherwise
+  the module suspends versioning and removes the lifecycle rules for old versions, which then stay
+  in the bucket and are billed for good.
 - The alarm sees API calls in the Region of the module, which is where a multi-Region trail is
   stopped or changed. The [aws-events-to-slack](../aws-events-to-slack) module already reports
   `StopLogging`, `DeleteTrail`, `UpdateTrail` and `PutBucketPolicy` when `cloudtrail_enabled` is
