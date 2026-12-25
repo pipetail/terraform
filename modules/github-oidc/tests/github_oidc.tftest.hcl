@@ -450,3 +450,122 @@ run "rejects_an_empty_state_object_list" {
 
   expect_failures = [var.plan_state_object_arns]
 }
+
+run "trusts_both_subject_forms_with_repository_ids" {
+  command = apply
+
+  variables {
+    enable_plan_role = true
+    repository_ids   = { owner_id = "123456", repository_id = "456789" }
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.github_actions.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == [
+      "repo:example-org/example-repo:ref:refs/heads/master",
+      "repo:example-org@123456/example-repo@456789:ref:refs/heads/master",
+    ]
+    error_message = "The apply role must trust the default branch in the name form and in the id form, both exactly."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.plan[0].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == [
+      "repo:example-org/example-repo:pull_request",
+      "repo:example-org@123456/example-repo@456789:pull_request",
+      "repo:example-org/example-repo:ref:refs/heads/master",
+      "repo:example-org@123456/example-repo@456789:ref:refs/heads/master",
+    ]
+    error_message = "The plan role must trust pull requests and the default branch in both forms."
+  }
+}
+
+run "rejects_repository_ids_that_are_not_numbers" {
+  command = plan
+
+  variables {
+    repository_ids = { owner_id = "example-org", repository_id = "*" }
+  }
+
+  expect_failures = [var.repository_ids]
+}
+
+run "apply_role_takes_only_the_named_workflows" {
+  command = apply
+
+  variables {
+    enable_plan_role = true
+    workflow_names   = ["terraform-apply"]
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.github_actions.assume_role_policy).Statement[0].Condition == {
+      StringEquals = {
+        "token.actions.githubusercontent.com:aud"      = "sts.amazonaws.com"
+        "token.actions.githubusercontent.com:sub"      = ["repo:example-org/example-repo:ref:refs/heads/master"]
+        "token.actions.githubusercontent.com:workflow" = ["terraform-apply"]
+      }
+    }
+    error_message = "The apply role must check the workflow name besides audience and subject."
+  }
+
+  assert {
+    condition     = !strcontains(aws_iam_role.plan[0].assume_role_policy, ":workflow")
+    error_message = "workflow_names must not limit the plan role."
+  }
+}
+
+run "rejects_wildcards_in_workflow_names" {
+  command = plan
+
+  variables {
+    workflow_names = ["terraform-*"]
+  }
+
+  expect_failures = [var.workflow_names]
+}
+
+run "plan_role_takes_pull_requests_of_named_actors_only" {
+  command = apply
+
+  variables {
+    enable_plan_role            = true
+    plan_pull_request_actor_ids = ["1001", "1002"]
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_iam_role.plan[0].assume_role_policy).Statement : s.Condition.StringEquals] == [
+      {
+        "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+        "token.actions.githubusercontent.com:sub" = ["repo:example-org/example-repo:ref:refs/heads/master"]
+      },
+      {
+        "token.actions.githubusercontent.com:aud"      = "sts.amazonaws.com"
+        "token.actions.githubusercontent.com:sub"      = ["repo:example-org/example-repo:pull_request"]
+        "token.actions.githubusercontent.com:actor_id" = ["1001", "1002"]
+      },
+    ]
+    error_message = "Pull requests must need a named actor. The default branch must stay open to every actor, or scheduled plans fail."
+  }
+}
+
+run "rejects_an_empty_actor_list" {
+  command = plan
+
+  variables {
+    plan_pull_request_actor_ids = []
+  }
+
+  expect_failures = [var.plan_pull_request_actor_ids]
+}
+
+run "sessions_last_one_hour_at_most" {
+  command = apply
+
+  variables {
+    enable_plan_role = true
+  }
+
+  assert {
+    condition     = aws_iam_role.github_actions.max_session_duration == 3600 && aws_iam_role.plan[0].max_session_duration == 3600
+    error_message = "A stolen CI session must not outlive one hour."
+  }
+}

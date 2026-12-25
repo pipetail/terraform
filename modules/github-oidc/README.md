@@ -60,6 +60,45 @@ of the services that the account uses to `plan_denied_actions`.
 Only the plan role changes, so the apply role can always turn this off again. A plan that fails with
 `explicit deny` names the action and the resource. Add the resource to the matching list.
 
+### Limit who can plan
+
+Anybody who can push a branch can change the plan workflow and use the plan role.
+`plan_pull_request_actor_ids` limits pull request runs to the named people. A bot's pull request
+then gets a plan only from a run that one of them started, for example by adding a label that the
+workflow listens to. `gh api users/<login> --jq .id` prints the id.
+
+## Repositories with ids in the subject
+
+GitHub adds the owner and repository ids to the `sub` claim of a repository that was
+[created, renamed or transferred after 15 July 2026](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims)
+or that opted in. The default trust, built from `repository_name`, matches none of its tokens. Set
+the ids and the defaults of both roles trust both forms, each exactly:
+
+```hcl
+repository_name = "example-org/example-repo"
+repository_ids  = { owner_id = "123456", repository_id = "456789" }
+```
+
+`gh api repos/example-org/example-repo --jq '.owner.id, .id'` prints the two ids. Set them before a
+rename, a transfer or the opt-in, or the apply role is locked out of the run that would repair it.
+
+## Restrict the apply role
+
+By default every job on the default branch can assume the apply role. Three inputs narrow it:
+
+- `allowed_subjects = ["repo:example-org/example-repo:environment:production"]` takes only jobs of
+  that GitHub environment. Limit the environment to the default branch in GitHub, because this
+  subject no longer names a branch.
+- `workflow_names = ["terraform-apply"]` takes only workflows with that `name:`.
+- `job_workflow_refs` takes only the named workflow files, see below. GitHub documents this claim for
+  jobs that use a reusable workflow, so check the token of an ordinary job before relying on it.
+
+A token that does not match gets `Not authorized to perform sts:AssumeRoleWithWebIdentity`, and no
+workflow can repair the trust any more. An account administrator then sets the trust policy of the
+role back by hand, and the fix has to be merged before the next apply.
+
+A session of either role lasts at most one hour, the lowest maximum that IAM allows.
+
 ## Restrict role access by workflow
 
 Each role can require a matching `job_workflow_ref` in addition to its exact audience and
@@ -164,14 +203,17 @@ No modules.
 | <a name="input_plan_job_workflow_refs"></a> [plan\_job\_workflow\_refs](#input\_plan\_job\_workflow\_refs) | OIDC `job_workflow_ref` patterns for the plan role (StringLike). Null omits the workflow check. | `list(string)` | `null` | no |
 | <a name="input_plan_kms_key_arns"></a> [plan\_kms\_key\_arns](#input\_plan\_kms\_key\_arns) | KMS key ARNs the plan role may decrypt and generate data keys with (an SSE-KMS state bucket needs both to write a lock file), e.g. the state bucket's key or the key of a secret in `plan_secret_arns`. | `list(string)` | `[]` | no |
 | <a name="input_plan_object_arns"></a> [plan\_object\_arns](#input\_plan\_object\_arns) | ARNs of further S3 objects the plan reads when `plan_deny_data_reads` is true, e.g. those behind `aws_s3_object` resources and data sources. | `list(string)` | `[]` | no |
+| <a name="input_plan_pull_request_actor_ids"></a> [plan\_pull\_request\_actor\_ids](#input\_plan\_pull\_request\_actor\_ids) | Numeric GitHub user ids whose pull request runs may assume the plan role. Runs of anybody else, bots included, get no plan. Null lets every pull request of the repository plan. Other subjects are not affected. | `list(string)` | `null` | no |
 | <a name="input_plan_role_name"></a> [plan\_role\_name](#input\_plan\_role\_name) | Name of the read-only plan IAM Role | `string` | `"github_actions_plan"` | no |
 | <a name="input_plan_secret_arns"></a> [plan\_secret\_arns](#input\_plan\_secret\_arns) | Secrets Manager secret ARNs whose values the plan has to read (ReadOnlyAccess does not include secretsmanager:GetSecretValue). | `list(string)` | `[]` | no |
 | <a name="input_plan_ssm_parameter_arns"></a> [plan\_ssm\_parameter\_arns](#input\_plan\_ssm\_parameter\_arns) | ARNs of the SecureString parameters the plan decrypts when `plan_deny_data_reads` is true. A refresh of an `aws_ssm_parameter` resource or data source decrypts its value. | `list(string)` | `[]` | no |
 | <a name="input_plan_state_object_arns"></a> [plan\_state\_object\_arns](#input\_plan\_state\_object\_arns) | ARNs of the state objects the plan reads, e.g. `arn:aws:s3:::example-terraform-state/infrastructure`. Set it with `plan_deny_data_reads` when the state bucket also holds states of others. Null means every object in `terraform_state_bucket_arns`. | `list(string)` | `null` | no |
+| <a name="input_repository_ids"></a> [repository\_ids](#input\_repository\_ids) | Numeric GitHub ids of the repository and its owner. A repository created, renamed or transferred after 15 July 2026 signs them in its `sub` claim (`repo:org@1/repo@2:...`), and without them the default trust matches none of its tokens. With them the default trust takes both forms. `allowed_subjects` and `plan_allowed_subjects` are used as written. | <pre>object({<br/>    owner_id      = string<br/>    repository_id = string<br/>  })</pre> | `null` | no |
 | <a name="input_repository_name"></a> [repository\_name](#input\_repository\_name) | Github org and repository name (full path) to be allowed in OIDC | `string` | `""` | no |
 | <a name="input_role_name"></a> [role\_name](#input\_role\_name) | IAM Role name to be created | `string` | `"github_actions"` | no |
 | <a name="input_terraform_lock_table_arns"></a> [terraform\_lock\_table\_arns](#input\_terraform\_lock\_table\_arns) | ARNs of the DynamoDB state lock tables, when the backend locks with one. The plan role may take and release locks in them. | `list(string)` | `[]` | no |
 | <a name="input_terraform_state_bucket_arns"></a> [terraform\_state\_bucket\_arns](#input\_terraform\_state\_bucket\_arns) | ARNs of the S3 buckets holding the Terraform state. The plan role gets read access to them and may write only `*.tflock` lock files. | `list(string)` | `[]` | no |
+| <a name="input_workflow_names"></a> [workflow\_names](#input\_workflow\_names) | Exact OIDC `workflow` claims, the `name:` of a workflow, allowed to assume the apply role (StringEquals). Null omits the check. Before a rename, apply a list with both names. | `list(string)` | `null` | no |
 
 ## Outputs
 
