@@ -1,3 +1,7 @@
+data "aws_ssm_parameter" "bottlerocket_ami" {
+  name = "/aws/service/bottlerocket/aws-k8s-${local.bottlerocket.k8s_version}/${local.bottlerocket.k8s_architecture}/${local.bottlerocket_version}/image_id"
+}
+
 module "eks" {
   // Applying helm_release.traefik requires a private route to the API or endpoint_public_access with the applier's egress CIDRs.
   source = "../../modules/eks"
@@ -9,7 +13,7 @@ module "eks" {
 
   k8s_version      = local.bottlerocket.k8s_version
   k8s_architecture = local.bottlerocket.k8s_architecture
-  worker_ami_id    = local.bottlerocket.worker_ami_id
+  worker_ami_id    = nonsensitive(data.aws_ssm_parameter.bottlerocket_ami.value)
 
   kms_key_administrators         = [data.aws_iam_role.github_actions.arn]
   secrets_encryption_kms_key_arn = aws_kms_key.main.arn
@@ -56,9 +60,10 @@ module "eks" {
 }
 
 locals {
-  // update-bottlerocket-ami.yaml reads this file with jq and rewrites
-  // worker_ami_id, so the values must stay plain JSON strings
   bottlerocket = jsondecode(file("${path.module}/bottlerocket.json"))
+
+  # renovate: datasource=github-releases depName=bottlerocket-os/bottlerocket versioning=semver
+  bottlerocket_version = "1.71.0"
 
   eks_admin_principals = coalesce(
     var.eks_administrator_principals,

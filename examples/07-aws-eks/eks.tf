@@ -1,5 +1,4 @@
-// Latest, not pinned: the weekly cycle proves the next Bottlerocket release
-// before update-bottlerocket-ami.yaml bumps the pinned AMI in example 05.
+// Pinning this image would leave new Bottlerocket releases untested by the weekly EKS cycle.
 data "aws_ssm_parameter" "bottlerocket_ami" {
   name = "/aws/service/bottlerocket/aws-k8s-${var.k8s_version}/arm64/latest/image_id"
 }

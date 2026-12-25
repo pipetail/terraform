@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -97,17 +97,6 @@ test("checkTitle ignores PRs that change no module", () => {
 
 test("checkTitle rejects a title that is not a conventional commit", () => {
   assert.equal(checkTitle("Update README", ["README.md"], MODULES).length, 1);
-});
-
-test("the Bottlerocket AMI workflow opens a PR whose title passes checkTitle", () => {
-  const repo = new URL("../../", import.meta.url);
-  const workflow = readFileSync(new URL(".github/workflows/update-bottlerocket-ami.yaml", repo), "utf8");
-  const file = /^\s*PIN_FILE: (\S+)$/m.exec(workflow)[1];
-  const title = /^\s*title: "(.+)"$/m.exec(workflow)[1].replace("${{ steps.get-version.outputs.version }}", "v1.66.0");
-  const modules = new Set(
-    readdirSync(new URL("modules/", repo), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name),
-  );
-  assert.deepEqual(checkTitle(title, [file], modules), []);
 });
 
 test("release covers every commit since the module's own tag, not only the last push", (t) => {

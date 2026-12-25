@@ -25,7 +25,7 @@ Pin a module by its release tag. Modules carry `terraform test` suites under `te
 | [`slack-alert-topic`](modules/slack-alert-topic) | SNS topic that carries CloudWatch alarms and RDS events of one Region to the `aws-events-to-slack` function | `slack-alert-topic-v1.0.0` | none yet |
 | [`wireguard-ec2`](modules/wireguard-ec2) | WireGuard VPN host on EC2 from a Packer-built AMI | `wireguard-ec2-v1.0.2` | [04](examples/04-aws-wireguard-vpn) |
 
-After each release, a workflow opens a PR that updates the "Latest" column and the `?ref=` pins in the module READMEs. To update them by hand, run `git tag --list | node .github/scripts/readme-pins.mjs`.
+After each release, Renovate opens a PR that updates the "Latest" column and the `?ref=` pins in the module READMEs. To update them by hand, run `git tag --list | node .github/scripts/readme-pins.mjs`.
 
 ## Using a module
 

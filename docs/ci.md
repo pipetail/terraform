@@ -20,7 +20,7 @@ Every workflow lives in [`.github/workflows`](../.github/workflows). Every actio
 | Workflow | What it does |
 |---|---|
 | `terraform-apply-NN.yaml` | Applies the plan that was approved on the PR. A manual run with `auto_approve` set to true applies without a PR plan. Example 06 is destroyed again right after. Example 04 then removes its VPN host and keeps the VPC, whose public subnet the Packer build uses. Example 05 is plan-only and is not applied. |
-| `module-release.yaml` | Tags and releases every module the merge changed, as `<module>-vX.Y.Z`. |
+| `module-release.yaml` | Tags and releases every module that changed since its latest tag, as `<module>-vX.Y.Z`. This includes changes from earlier merges that have no release yet. |
 | `lambda-release.yaml`, `pipetail-cloud-*-release.yaml` | Release the modules that keep their own version files. |
 | `packer-wireguard-04.yaml` | Builds the WireGuard AMI when example 04's Packer files change. It calls the reusable `packer-build.yaml`, which validates on PRs and builds on merge. |
 
@@ -28,7 +28,6 @@ Every workflow lives in [`.github/workflows`](../.github/workflows). Every actio
 
 | Workflow | When | What it does |
 |---|---|---|
-| `update-bottlerocket-ami.yaml` | Mondays 08:00 UTC | Opens a PR when a newer Bottlerocket AMI is published in SSM. |
 | `terraform-state-unlock.yaml` | daily 02:00 UTC | Removes S3 state locks older than four hours. It can also be started by hand. |
 
 ## pre-commit
@@ -52,4 +51,4 @@ terraform providers lock \
 
 ## Renovate
 
-[`renovate.json`](../renovate.json) pins GitHub Actions to digests and groups Terraform provider and module updates. A person merges every update. A module update also rewrites the version terraform-docs wrote into the module's README, because the `terraform_docs` hook fails a PR whose README differs from the code. Lock file maintenance runs weekly. Other repositories can extend it as `github>pipetail/terraform`.
+[`renovate.json`](../renovate.json) pins GitHub Actions to digests and groups Terraform provider and module updates. A person merges every update. Renovate also opens the PRs for the module pins in the READMEs and for the Bottlerocket version in example 05, because `GITHUB_TOKEN` may not create pull requests in this repository. A module update also rewrites the version terraform-docs wrote into the module's README, because the `terraform_docs` hook fails a PR whose README differs from the code. Lock file maintenance runs weekly. Other repositories can extend it as `github>pipetail/terraform`.
