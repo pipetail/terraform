@@ -11,6 +11,11 @@ locals {
   # Built by hand: the trail depends on the bucket policy, so the policy cannot
   # reference aws_cloudtrail.main.arn without a dependency cycle.
   trail_arn = "arn:${data.aws_partition.current.partition}:cloudtrail:${local.region}:${data.aws_caller_identity.current.account_id}:trail/${local.trail_name}"
+
+  versioning_enabled = var.versioning_enabled || var.object_lock_retention_days != null
+
+  // Expiring a locked log file only hides it: S3 keeps and bills the version until the lock ends.
+  log_expiration_days = var.log_expiration_days == null ? null : max(var.log_expiration_days, coalesce(var.object_lock_retention_days, 0))
 }
 
 resource "aws_cloudwatch_log_group" "cloudtrail" {
@@ -53,10 +58,35 @@ resource "aws_cloudtrail" "main" {
 
 resource "aws_s3_bucket" "cloudtrail" {
   # checkov:skip=CKV_AWS_18: Access logging not needed for CloudTrail bucket
-  # checkov:skip=CKV_AWS_21: Object versioning not needed here
+  # checkov:skip=CKV_AWS_21: Versioning is a choice of the caller, see versioning_enabled
   # checkov:skip=CKV_AWS_144: Cross-region replication not needed here
   # checkov:skip=CKV2_AWS_62: Event notifications not needed here
   bucket = "${var.name_prefix}-cloudtrail-global-events"
+}
+
+resource "aws_s3_bucket_versioning" "cloudtrail" {
+  count = local.versioning_enabled ? 1 : 0
+
+  bucket = aws_s3_bucket.cloudtrail.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_object_lock_configuration" "cloudtrail" {
+  count = var.object_lock_retention_days == null ? 0 : 1
+
+  bucket = aws_s3_bucket.cloudtrail.id
+
+  rule {
+    default_retention {
+      mode = var.object_lock_mode
+      days = var.object_lock_retention_days
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.cloudtrail]
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "cloudtrail" {
@@ -74,7 +104,7 @@ resource "aws_s3_bucket_policy" "cloudtrail" {
   bucket = aws_s3_bucket.cloudtrail.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Sid    = "AWSCloudTrailAclCheck"
         Effect = "Allow"
@@ -119,7 +149,23 @@ resource "aws_s3_bucket_policy" "cloudtrail" {
           }
         }
       }
-    ]
+      ], var.deny_log_deletion ? [
+      {
+        Sid       = "DenyLogDeletion"
+        Effect    = "Deny"
+        Principal = "*"
+        Action = [
+          "s3:BypassGovernanceRetention",
+          "s3:DeleteBucket",
+          "s3:DeleteObject",
+          "s3:DeleteObjectVersion",
+        ]
+        Resource = [
+          aws_s3_bucket.cloudtrail.arn,
+          "${aws_s3_bucket.cloudtrail.arn}/*",
+        ]
+      }
+    ] : [])
   })
 }
 
@@ -154,8 +200,21 @@ resource "aws_s3_bucket_lifecycle_configuration" "cloudtrail" {
     id     = "log"
     status = "Enabled"
 
-    expiration {
-      days = 90
+    dynamic "expiration" {
+      for_each = local.log_expiration_days == null ? [] : [local.log_expiration_days]
+
+      content {
+        days = expiration.value
+      }
+    }
+
+    // Expiration in a versioned bucket deletes nothing, it only adds a delete marker.
+    dynamic "noncurrent_version_expiration" {
+      for_each = local.versioning_enabled && local.log_expiration_days != null ? [90] : []
+
+      content {
+        noncurrent_days = noncurrent_version_expiration.value
+      }
     }
 
     // Prefix only. CloudTrail does not tag the objects it delivers, so adding a
@@ -175,6 +234,26 @@ resource "aws_s3_bucket_lifecycle_configuration" "cloudtrail" {
       storage_class = "GLACIER"
     }
   }
+
+  // A separate rule, because S3 rejects expired_object_delete_marker next to days.
+  dynamic "rule" {
+    for_each = local.versioning_enabled && local.log_expiration_days != null ? [true] : []
+
+    content {
+      id     = "expired-delete-markers"
+      status = "Enabled"
+
+      filter {
+        prefix = "AWSLogs/"
+      }
+
+      expiration {
+        expired_object_delete_marker = true
+      }
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.cloudtrail]
 }
 
 resource "aws_iam_role" "cloudtrail" {
@@ -211,4 +290,58 @@ resource "aws_iam_role_policy" "cloudtrail_cloudwatch" {
       }
     ]
   })
+}
+
+resource "aws_cloudwatch_event_rule" "tamper" {
+  count = length(var.tamper_alarm_targets) > 0 ? 1 : 0
+
+  name        = "${var.name_prefix}-cloudtrail-tamper"
+  description = "A trail was stopped or changed, or the protection of the trail bucket was changed"
+
+  event_pattern = jsonencode({
+    detail-type = ["AWS API Call via CloudTrail"]
+    "$or" = [
+      {
+        source = ["aws.cloudtrail"]
+        detail = {
+          eventName = [
+            "DeleteTrail",
+            "PutEventSelectors",
+            "StopLogging",
+            "UpdateTrail",
+          ]
+        }
+      },
+      {
+        source = ["aws.s3"]
+        detail = {
+          // CloudTrail logs the PutBucketLifecycleConfiguration API as PutBucketLifecycle.
+          eventName = [
+            "DeleteBucket",
+            "DeleteBucketEncryption",
+            "DeleteBucketLifecycle",
+            "DeleteBucketPolicy",
+            "DeleteBucketPublicAccessBlock",
+            "PutBucketEncryption",
+            "PutBucketLifecycle",
+            "PutBucketObjectLockConfiguration",
+            "PutBucketPolicy",
+            "PutBucketPublicAccessBlock",
+            "PutBucketVersioning",
+          ]
+          requestParameters = {
+            bucketName = [aws_s3_bucket.cloudtrail.id]
+          }
+        }
+      },
+    ]
+  })
+}
+
+resource "aws_cloudwatch_event_target" "tamper" {
+  for_each = var.tamper_alarm_targets
+
+  rule      = aws_cloudwatch_event_rule.tamper[0].name
+  target_id = each.key
+  arn       = each.value
 }
