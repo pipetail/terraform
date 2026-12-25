@@ -65,7 +65,9 @@ Only the plan role changes, so the apply role can always turn this off again. A 
 Anybody who can push a branch can change the plan workflow and use the plan role.
 `plan_pull_request_actor_ids` limits pull request runs to the named people. A bot's pull request
 then gets a plan only from a run that one of them started, for example by adding a label that the
-workflow listens to. `gh api users/<login> --jq .id` prints the id.
+workflow listens to. That run executes the code of the pull request with the plan role, so read the
+diff, workflow files and new modules or providers included, before adding the label.
+`gh api users/<login> --jq .id` prints the id.
 
 ## Repositories with ids in the subject
 
