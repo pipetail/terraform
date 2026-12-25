@@ -4,8 +4,8 @@ Creates an EKS cluster through the upstream `terraform-aws-modules/eks/aws` modu
 managed node group per entry in `worker_groups` running Bottlerocket from the AMI you pass in
 `worker_ami_id`. It installs the coredns, kube-proxy, vpc-cni and EBS CSI driver addons, gives the
 EBS CSI controller its own IRSA role, and encrypts Kubernetes secrets with the KMS key in
-`secrets_encryption_kms_key_arn`. Access uses EKS access entries and gives the identity that applies
-Terraform cluster admin. The API endpoint is private by default. Before upgrading, make sure
+`secrets_encryption_kms_key_arn`. Access uses EKS access entries and by default gives the identity that
+applies Terraform cluster admin. The API endpoint is private by default. Before upgrading, make sure
 administrators and CI can reach the private endpoint, or set `endpoint_public_access = true`
 and list their IPv4 egress ranges in `endpoint_public_access_cidrs`. If a CIDR list is already
 configured, explicitly enable public access or remove the list for private access only.
@@ -38,6 +38,38 @@ module "eks" {
 }
 ```
 
+## Cluster access
+
+A cluster that still maps users in the `aws-auth` ConfigMap sets
+`authentication_mode = "API_AND_CONFIG_MAP"`, gets an access entry for every principal in the ConfigMap
+and then moves to `API`. AWS does not allow the way back.
+
+By default the identity that applies Terraform is a permanent cluster admin. The entry follows the
+identity, so an apply by another person or role moves the admin rights to them. To name the
+administrators instead, set `enable_cluster_creator_admin_permissions = false` and list them. On an
+existing cluster keep the key `cluster_creator` and the policy key `admin` for the role that applies
+Terraform. The entry then stays in place. Under another key Terraform deletes the entry and creates
+one for the same role in the same apply, which can fail and take the role's access away:
+
+```hcl
+enable_cluster_creator_admin_permissions = false
+
+access_entries = {
+  cluster_creator = {
+    principal_arn = "arn:aws:iam::123456789012:role/example-deployer"
+    policy_associations = {
+      admin = {
+        policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+        access_scope = { type = "cluster" }
+      }
+    }
+  }
+}
+```
+
+A role that only plans needs `AmazonEKSAdminViewPolicy` when the configuration has Helm releases, because
+Helm keeps its state in secrets and `AmazonEKSViewPolicy` cannot read them.
+
 ## Worker node permissions
 
 The node role has only the permissions AWS documents for Session Manager. State Manager, Inventory,
@@ -63,27 +95,27 @@ ALB with an administrator access entry.
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.5.7 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 6.59.0, < 7.0.0 |
 
 ## Providers
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="provider_aws"></a> [aws](#provider\_aws) | >= 6.59.0, < 7.0.0 |
 
 ## Modules
 
 | Name | Source | Version |
-|------|--------|---------|
+| ---- | ------ | ------- |
 | <a name="module_ebs_csi_irsa"></a> [ebs\_csi\_irsa](#module\_ebs\_csi\_irsa) | terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts | 6.12.0 |
 | <a name="module_eks"></a> [eks](#module\_eks) | terraform-aws-modules/eks/aws | 21.31.0 |
 
 ## Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
 | [aws_autoscaling_attachment.node_target_groups](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/autoscaling_attachment) | resource |
 | [aws_eks_addon.ebs_csi](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eks_addon) | resource |
 | [aws_iam_policy.session_manager](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_policy) | resource |
@@ -98,10 +130,12 @@ ALB with an administrator access entry.
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_access_entries"></a> [access\_entries](#input\_access\_entries) | Map of EKS access entries to create (principal\_arn + policy\_associations) | `any` | `{}` | no |
 | <a name="input_allow_ingress"></a> [allow\_ingress](#input\_allow\_ingress) | ingress to k8s nodes to be allowed | <pre>map(object({<br/>    source_security_group_id = string<br/>    port                     = number<br/>    protocol                 = string<br/>  }))</pre> | `{}` | no |
+| <a name="input_authentication_mode"></a> [authentication\_mode](#input\_authentication\_mode) | How IAM principals authenticate to the cluster. API uses access entries only, API\_AND\_CONFIG\_MAP also reads the aws-auth ConfigMap. AWS allows the change from API\_AND\_CONFIG\_MAP to API and never the way back. | `string` | `"API"` | no |
 | <a name="input_control_plane_subnets"></a> [control\_plane\_subnets](#input\_control\_plane\_subnets) | AWS VPC subnets for the EKS control plane | `list(string)` | n/a | yes |
+| <a name="input_enable_cluster_creator_admin_permissions"></a> [enable\_cluster\_creator\_admin\_permissions](#input\_enable\_cluster\_creator\_admin\_permissions) | Give the identity that applies Terraform permanent cluster admin through an access entry. When false, access\_entries must hold a cluster administrator. | `bool` | `true` | no |
 | <a name="input_endpoint_public_access"></a> [endpoint\_public\_access](#input\_endpoint\_public\_access) | Enable the public Kubernetes API endpoint alongside the private endpoint. | `bool` | `false` | no |
 | <a name="input_endpoint_public_access_cidrs"></a> [endpoint\_public\_access\_cidrs](#input\_endpoint\_public\_access\_cidrs) | IPv4 CIDRs allowed to reach the public Kubernetes API endpoint. Public access requires at least one CIDR and excludes /0. | `list(string)` | `[]` | no |
 | <a name="input_k8s_addon_version"></a> [k8s\_addon\_version](#input\_k8s\_addon\_version) | EKS addons version | `string` | `"1.36"` | no |
@@ -118,7 +152,7 @@ ALB with an administrator access entry.
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_cluster_certificate_authority_data"></a> [cluster\_certificate\_authority\_data](#output\_cluster\_certificate\_authority\_data) | EKS Cluster Cert Auth data |
 | <a name="output_cluster_name"></a> [cluster\_name](#output\_cluster\_name) | EKS Cluster name |
 | <a name="output_cluster_oidc_issuer_url"></a> [cluster\_oidc\_issuer\_url](#output\_cluster\_oidc\_issuer\_url) | EKS OIDC issuer url |

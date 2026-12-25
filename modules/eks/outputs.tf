@@ -11,6 +11,11 @@ output "endpoint" {
     condition     = var.endpoint_public_access || length(var.endpoint_public_access_cidrs) == 0
     error_message = "Set endpoint_public_access = true to keep public access or remove endpoint_public_access_cidrs for private access only."
   }
+
+  precondition {
+    condition     = var.enable_cluster_creator_admin_permissions || length(local.cluster_admin_entries) > 0
+    error_message = "Add an entry with AmazonEKSClusterAdminPolicy and cluster scope to access_entries before disabling enable_cluster_creator_admin_permissions, or nobody can administer the cluster."
+  }
 }
 
 output "oidc_provider_arn" {

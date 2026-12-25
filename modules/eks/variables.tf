@@ -70,6 +70,25 @@ variable "access_entries" {
   description = "Map of EKS access entries to create (principal_arn + policy_associations)"
 }
 
+variable "authentication_mode" {
+  type        = string
+  default     = "API"
+  nullable    = false
+  description = "How IAM principals authenticate to the cluster. API uses access entries only, API_AND_CONFIG_MAP also reads the aws-auth ConfigMap. AWS allows the change from API_AND_CONFIG_MAP to API and never the way back."
+
+  validation {
+    condition     = contains(["API", "API_AND_CONFIG_MAP"], var.authentication_mode)
+    error_message = "authentication_mode must be API or API_AND_CONFIG_MAP. The module creates access entries, which CONFIG_MAP does not support."
+  }
+}
+
+variable "enable_cluster_creator_admin_permissions" {
+  type        = bool
+  default     = true
+  nullable    = false
+  description = "Give the identity that applies Terraform permanent cluster admin through an access entry. When false, access_entries must hold a cluster administrator."
+}
+
 variable "allow_ingress" {
   type = map(object({
     source_security_group_id = string

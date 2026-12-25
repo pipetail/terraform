@@ -192,6 +192,106 @@ run "creates_the_creator_and_every_listed_access_entry" {
   }
 }
 
+run "drops_the_creator_entry_when_an_administrator_is_listed" {
+  command = apply
+
+  variables {
+    enable_cluster_creator_admin_permissions = false
+    access_entries = {
+      administrator = {
+        principal_arn = "arn:aws:iam::123456789012:role/example-admin"
+        policy_associations = {
+          admin = {
+            policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+            access_scope = { type = "cluster" }
+          }
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = toset(keys(module.eks.access_entries)) == toset(["administrator"])
+    error_message = "With the creator permissions disabled only the listed entries may exist."
+  }
+}
+
+run "keeps_the_creator_entry_address_for_a_listed_deployer" {
+  command = apply
+
+  variables {
+    enable_cluster_creator_admin_permissions = false
+    access_entries = {
+      cluster_creator = {
+        principal_arn = "arn:aws:iam::123456789012:role/example-deployer"
+        policy_associations = {
+          admin = {
+            policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+            access_scope = { type = "cluster" }
+          }
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = keys(module.eks.access_entries) == ["cluster_creator"] && keys(module.eks.access_policy_associations) == ["cluster_creator_admin"]
+    error_message = "A deployer listed as cluster_creator must keep the addresses of the entry the module created, or it loses access during the apply."
+  }
+}
+
+run "rejects_a_cluster_without_an_administrator" {
+  command = plan
+
+  variables {
+    enable_cluster_creator_admin_permissions = false
+    access_entries = {
+      readonly = {
+        principal_arn = "arn:aws:iam::123456789012:role/example-readonly"
+        policy_associations = {
+          view = {
+            policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"
+            access_scope = { type = "cluster" }
+          }
+        }
+      }
+    }
+  }
+
+  expect_failures = [output.endpoint]
+}
+
+run "rejects_an_administrator_of_one_namespace_only" {
+  command = plan
+
+  variables {
+    enable_cluster_creator_admin_permissions = false
+    access_entries = {
+      team = {
+        principal_arn = "arn:aws:iam::123456789012:role/example-team"
+        policy_associations = {
+          admin = {
+            policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+            access_scope = { type = "namespace", namespaces = ["example"] }
+          }
+        }
+      }
+    }
+  }
+
+  expect_failures = [output.endpoint]
+}
+
+run "rejects_authentication_without_access_entries" {
+  command = plan
+
+  variables {
+    authentication_mode = "CONFIG_MAP"
+  }
+
+  expect_failures = [var.authentication_mode]
+}
+
 run "fans_out_one_node_group_per_worker_group" {
   command = apply
 

@@ -10,6 +10,13 @@ locals {
     "k8s.io/cluster-autoscaler/${var.name}" = "owned"
   }
 
+  cluster_admin_entries = [
+    for k, v in var.access_entries : k if anytrue([
+      for p in values(try(v.policy_associations, {})) :
+      endswith(p.policy_arn, ":cluster-access-policy/AmazonEKSClusterAdminPolicy") && p.access_scope.type == "cluster"
+    ])
+  ]
+
   is_arm64              = contains(["arm64", "aarch64"], var.k8s_architecture)
   bottlerocket_ami_type = local.is_arm64 ? "BOTTLEROCKET_ARM_64" : "BOTTLEROCKET_x86_64"
 }
@@ -23,8 +30,8 @@ module "eks" {
   endpoint_public_access       = local.endpoint.public
   endpoint_public_access_cidrs = local.endpoint.cidrs
 
-  authentication_mode                      = "API"
-  enable_cluster_creator_admin_permissions = true
+  authentication_mode                      = var.authentication_mode
+  enable_cluster_creator_admin_permissions = var.enable_cluster_creator_admin_permissions
   access_entries                           = var.access_entries
 
   addons = {
