@@ -9,7 +9,7 @@ Every workflow lives in [`.github/workflows`](../.github/workflows). Every actio
 | `precommit.yaml` | Runs the pre-commit hooks on the files the PR changes, then runs `conftest verify` and `conftest test` over the whole tree. |
 | `terraform-test.yaml` | Runs `terraform init` and `terraform test` for every module that has a `tests/` directory. The tests use mock providers, so they need no cloud credentials. |
 | `terraform-module-versions.yaml` | Runs `terraform init -backend=false` and `terraform validate` for every module. The `floor` and `latest` jobs use the minimum and newest Terraform releases with normal provider selection. The `provider-floor` job pairs the minimum Terraform release with the minimum version of each directly required provider. |
-| `pr-title.yaml` | Checks that the title is a conventional commit, and that its scope names the one module the PR changes. The title decides the release bump. |
+| `pr-title.yaml` | Checks the conventional commit title and module scope. For modules with a dedicated release workflow, it compares the version in the PR with the base commit and rejects changes that would ship without a version bump. |
 | `terraform-plan-NN.yaml` | Plans each example the PR affects and posts the plan on the PR. |
 | `terraform-validate.yaml` | Checks `terraform fmt` across the repo. |
 | `terraform-lock.yaml` | When a lock file, a `versions.tf` or `renovate.json` changes, regenerates every `.terraform.lock.hcl` for the five platforms and fails if anything differs. |

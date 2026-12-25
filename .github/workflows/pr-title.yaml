@@ -38,3 +38,8 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
           BASE: HEAD^1 # the checkout is the PR merge commit; its first parent is the base it merged into
         run: node .github/scripts/module-release.mjs check-title
+
+      - name: Check manual module version bumps
+        env:
+          BASE: HEAD^1
+        run: node .github/scripts/check-versions.mjs
