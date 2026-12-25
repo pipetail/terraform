@@ -49,6 +49,22 @@
         "amazon-eks"
       ],
       "extractVersion": "^(?<version>\\d+\\.\\d+)"
+    },
+    {
+      "description": "Put the README pins of this repository's own modules into one PR, major versions included",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDatasources": [
+        "git-tags"
+      ],
+      "matchPackageNames": [
+        "https://github.com/pipetail/terraform"
+      ],
+      "groupName": "README version pins",
+      "separateMajorMinor": false,
+      "semanticCommitType": "docs",
+      "semanticCommitScope": null
     }
   ],
   "customManagers": [
@@ -102,6 +118,21 @@
       ],
       "datasourceTemplate": "terraform-module",
       "versioningTemplate": "hashicorp"
+    },
+    {
+      "description": "Update the release tags of this repository's own modules in the READMEs, both the ?ref= pins and the Latest column",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)README\\.md$/"
+      ],
+      "matchStrings": [
+        "pipetail/terraform//modules/(?<depName>[a-z0-9-]+)\\?ref=[a-z0-9-]+-v(?<currentValue>\\d+\\.\\d+\\.\\d+)",
+        "\\]\\(modules/(?<depName>[a-z0-9-]+)\\) \\|[^\\n]*?\\| `[a-z0-9-]+-v(?<currentValue>\\d+\\.\\d+\\.\\d+)` \\|"
+      ],
+      "packageNameTemplate": "https://github.com/pipetail/terraform",
+      "datasourceTemplate": "git-tags",
+      "extractVersionTemplate": "^{{{depName}}}-v(?<version>\\d+\\.\\d+\\.\\d+)$",
+      "versioningTemplate": "semver"
     }
   ]
 }
