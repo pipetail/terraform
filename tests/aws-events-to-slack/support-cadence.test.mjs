@@ -22,7 +22,6 @@ const SDK_EXPORTS = {
     "DescribeInstancesCommand",
   ],
   "@aws-sdk/client-eks": ["EKSClient", "ListClustersCommand", "DescribeClusterCommand", "DescribeClusterVersionsCommand"],
-  "@aws-sdk/client-cloudwatch-logs": ["CloudWatchLogsClient", "FilterLogEventsCommand"],
   "@aws-sdk/client-acm": ["ACMClient", "ListCertificatesCommand", "DescribeCertificateCommand"],
   "@aws-sdk/client-iam": ["IAMClient", "ListUsersCommand", "ListAccessKeysCommand"],
   "@aws-sdk/client-savingsplans": ["SavingsplansClient", "DescribeSavingsPlansCommand"],
@@ -53,13 +52,11 @@ process.env.AWS_ACCOUNT_NAME = "example-account";
 process.env.AWS_REGIONS = "eu-west-1";
 delete process.env.SLACK_CHANNEL;
 delete process.env.EOL_URGENT_DAYS;
-process.env.AWS_LAMBDA_LOG_GROUP_NAME = "/aws/lambda/example";
 
 const { handleScheduledCheck } = await import("../../src/aws-events-to-slack/lib/handlers/scheduled.mjs");
 
 const MONDAY = new Date("2030-01-07T09:00:00Z");
 const TUESDAY = new Date("2030-01-08T09:00:00Z");
-const WEDNESDAY = new Date("2030-01-09T09:00:00Z");
 
 const PG = (name, version) => ({ DBInstanceIdentifier: name, Engine: "postgres", EngineVersion: version });
 
@@ -75,11 +72,9 @@ const major = (version, standardEnd, extendedEnd) => ({
 let clusterVersion;
 let instances;
 let log;
-let logReadable;
-let slackStatus;
 let posted;
 
-globalThis.__fakeAwsSend = async (_region, commandName, input) => {
+globalThis.__fakeAwsSend = async (_region, commandName) => {
   switch (commandName) {
     case "ListClustersCommand":
       return { clusters: clusterVersion ? ["app"] : [] };
@@ -93,14 +88,6 @@ globalThis.__fakeAwsSend = async (_region, commandName, input) => {
         major("14", "2030-01-18", "2033-01-18"),
         major("15", "2030-03-01", "2033-03-01"),
       ] };
-    case "FilterLogEventsCommand": {
-      assert.equal(input.logGroupName, "/aws/lambda/example");
-      const phrase = input.filterPattern.replaceAll('"', "");
-      const events = log.filter((e) => e.timestamp >= input.startTime && e.message.includes(phrase));
-      if (!input.nextToken) return { events: logReadable ? [] : events, nextToken: "page-2" };
-      if (!logReadable) throw new Error("ThrottlingException");
-      return { events };
-    }
     default:
       return {};
   }
@@ -114,9 +101,9 @@ before(() => {
       body += chunk;
     };
     req.end = () => {
-      if (slackStatus === 200) posted.push(JSON.parse(body));
+      posted.push(JSON.parse(body));
       const res = new EventEmitter();
-      res.statusCode = slackStatus;
+      res.statusCode = 200;
       callback(res);
       res.emit("data", "ok");
       res.emit("end");
@@ -124,7 +111,7 @@ before(() => {
     return req;
   });
   mock.method(console, "log", (message) => {
-    log.push({ timestamp: Date.now(), message: `prefix\tINFO\t${message}` });
+    log.push(message);
   });
   mock.method(console, "error", () => {});
 });
@@ -134,13 +121,11 @@ after(() => mock.restoreAll());
 beforeEach(() => {
   clusterVersion = undefined;
   instances = [];
-  log = [];
-  logReadable = true;
-  slackStatus = 200;
 });
 
 async function runOn(day) {
   posted = [];
+  log = [];
   mock.timers.enable({ apis: ["Date"], now: day });
   try {
     await handleScheduledCheck();
@@ -162,42 +147,26 @@ describe("version support cadence", () => {
     for (const name of ["paying", "last-days", "later"]) assert.ok(monday.includes(name), name);
   });
 
-  it("reports unknown versions on the first weekday run, then only on Mondays", async () => {
+  it("reports check errors on Mondays and counts them in the log on other days", async () => {
     clusterVersion = "9.9";
-    instances = [PG("unknown-db", "99.1")];
+    instances = [PG("unknown-1", "99.1"), PG("unknown-2", "99.1")];
 
-    const first = await runOn(TUESDAY);
-    assert.equal(first.length, 2);
-    assert.ok(first.some((t) => t.includes("EKS 9.9 of app")) && first.some((t) => t.includes("postgres 99.1 of unknown-db")));
+    assert.deepEqual(await runOn(TUESDAY), []);
+    assert.ok(log.includes("Engine EOL: 2 check error(s), reported to Slack on Mondays"));
+    assert.ok(log.includes("EKS EOL: 1 check error(s), reported to Slack on Mondays"));
+    assert.ok(!log.some((line) => /^No (Engine|EKS) EOL findings/.test(line)));
 
-    assert.deepEqual(await runOn(WEDNESDAY), []);
-    assert.equal((await runOn(new Date("2030-01-14T09:00:00Z"))).length, 2);
+    const monday = await runOn(MONDAY);
+    assert.equal(monday.length, 2);
+    assert.ok(monday.some((t) => t.includes("EKS 9.9 of app")) && monday.some((t) => t.includes("unknown-1") && t.includes("unknown-2")));
   });
 
-  it("reports only the new error of a later run", async () => {
-    instances = [PG("old-error", "99.1")];
-    await runOn(TUESDAY);
-    instances.push(PG("new-error", "99.1"));
+  it("counts held check errors next to an urgent report", async () => {
+    instances = [PG("last-days", "14.20"), PG("unknown-db", "99.1")];
 
-    const [report] = await runOn(WEDNESDAY);
+    const [tuesday] = await runOn(TUESDAY);
 
-    assert.ok(report.includes("new-error") && !report.includes("old-error"));
-  });
-
-  it("reports the error again when its message did not reach Slack", async () => {
-    instances = [PG("unknown-db", "99.1")];
-    slackStatus = 500;
-    await assert.rejects(runOn(TUESDAY));
-    slackStatus = 200;
-
-    assert.equal((await runOn(WEDNESDAY)).length, 1);
-  });
-
-  it("reports the error when the log can be read only in part", async () => {
-    instances = [PG("unknown-db", "99.1")];
-    await runOn(TUESDAY);
-    logReadable = false;
-
-    assert.equal((await runOn(WEDNESDAY)).length, 1);
+    assert.ok(tuesday.includes("last-days") && !tuesday.includes("unknown-db"));
+    assert.ok(log.includes("Engine EOL: 1 check error(s), reported to Slack on Mondays"));
   });
 });

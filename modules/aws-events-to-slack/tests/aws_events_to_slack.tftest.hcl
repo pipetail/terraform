@@ -166,14 +166,9 @@ run "lambda_role_is_read_only_outside_its_log_group" {
   assert {
     condition = alltrue([
       for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Resource == "${aws_cloudwatch_log_group.lambda.arn}:*"
-      if contains(["Logs", "ReadOwnLog"], s.Sid)
+      if s.Sid == "Logs"
     ])
-    error_message = "Log access must be scoped to the function's own log group."
-  }
-
-  assert {
-    condition     = [for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Action if s.Sid == "ReadOwnLog"] == [["logs:FilterLogEvents"]]
-    error_message = "The function must be able to look up the errors it has already reported."
+    error_message = "Log writes must be scoped to the function's own log group."
   }
 
   assert {

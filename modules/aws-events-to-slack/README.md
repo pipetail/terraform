@@ -109,10 +109,11 @@ and 0.112 USD per vCPU-hour for PostgreSQL in the first two years
 | Standard or extended support ends in more than 14 days | Mondays |
 | Standard or extended support ends within 14 days | every run |
 | Support has ended | Mondays |
-| Check error: a version without dates, or a refused AWS call | the first run that sees it, then Mondays |
+| Check error: a version without dates, or a refused AWS call | Mondays |
 
-"Mondays" means the runs on a Monday (UTC), so keep one in `daily_check_schedule`. To know which
-check errors are new, the Lambda looks for them in the last 6 days of its own log.
+"Mondays" means the runs on a Monday (UTC), so keep one in `daily_check_schedule`. After a
+deploy on another day Slack shows only what ends within 14 days until the next Monday. On the other
+days the log of the Lambda gives the number of check errors.
 
 ElastiCache has no API for these dates, so the Lambda carries the
 [published schedule](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/extended-support-versions.html).

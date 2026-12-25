@@ -204,12 +204,6 @@ resource "aws_iam_role_policy" "lambda" {
           Condition = local.region_condition
         },
         {
-          Sid      = "ReadOwnLog"
-          Effect   = "Allow"
-          Action   = ["logs:FilterLogEvents"]
-          Resource = "${aws_cloudwatch_log_group.lambda.arn}:*"
-        },
-        {
           Sid      = "ReadSavingsPlans"
           Effect   = "Allow"
           Action   = ["savingsplans:DescribeSavingsPlans"]
