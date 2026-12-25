@@ -33,7 +33,7 @@ route:
 receivers:
   - name: heartbeat
     sns_configs:
-      - topic_arn: arn:aws:sns:eu-west-1:123456789012:prometheus-heartbeat
+      - topic_arn: arn:aws:sns:eu-west-1:123456789012:prometheus-heartbeat-example
         sigv4:
           region: eu-west-1
         send_resolved: false
@@ -100,10 +100,10 @@ No modules.
 | <a name="input_alarm_actions"></a> [alarm\_actions](#input\_alarm\_actions) | ARNs told when the heartbeat stops and when it returns, such as the topic of the slack-alert-topic module. The path must not run through the cluster it watches. | `list(string)` | n/a | yes |
 | <a name="input_alarm_name"></a> [alarm\_name](#input\_alarm\_name) | Name of the alarm. Unset, it is the name of the topic. | `string` | `null` | no |
 | <a name="input_alertmanager_role_name"></a> [alertmanager\_role\_name](#input\_alertmanager\_role\_name) | IAM role of the Alertmanager service account. Set, it gets permission to publish to the topic. Unset, grant sns:Publish on the topic elsewhere. | `string` | `null` | no |
-| <a name="input_cluster_name"></a> [cluster\_name](#input\_cluster\_name) | Cluster named in the alarm text | `string` | n/a | yes |
+| <a name="input_cluster_name"></a> [cluster\_name](#input\_cluster\_name) | Cluster named in the alarm text and the default topic name | `string` | n/a | yes |
 | <a name="input_evaluation_periods"></a> [evaluation\_periods](#input\_evaluation\_periods) | Evaluation periods of the alarm. CloudWatch also looks at a few older periods while data is missing, so the alarm fires later than period times evaluation\_periods: after 5 silent periods with the default of 3. | `number` | `3` | no |
 | <a name="input_kms_key_id"></a> [kms\_key\_id](#input\_kms\_key\_id) | KMS key of the topic. The default AWS managed key needs no KMS permission on the Alertmanager role. | `string` | `"alias/aws/sns"` | no |
-| <a name="input_name"></a> [name](#input\_name) | Name of the SNS topic. Use one name per cluster. | `string` | `"prometheus-heartbeat"` | no |
+| <a name="input_name"></a> [name](#input\_name) | Name of the SNS topic. Defaults to prometheus-heartbeat- followed by the cluster name. Use a unique name per cluster. | `string` | `null` | no |
 | <a name="input_period"></a> [period](#input\_period) | Length of one evaluation period in seconds. It must not be shorter than the repeat\_interval of the Alertmanager route. | `number` | `300` | no |
 | <a name="input_role_policy_name"></a> [role\_policy\_name](#input\_role\_policy\_name) | Name of the inline policy on alertmanager\_role\_name | `string` | `"prometheus-heartbeat-publish"` | no |
 

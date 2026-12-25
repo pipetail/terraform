@@ -1,6 +1,17 @@
+locals {
+  topic_name = coalesce(var.name, "prometheus-heartbeat-${var.cluster_name}")
+}
+
 resource "aws_sns_topic" "this" {
-  name              = var.name
+  name              = local.topic_name
   kms_master_key_id = var.kms_key_id
+
+  lifecycle {
+    precondition {
+      condition     = length(local.topic_name) <= 256
+      error_message = "The SNS topic name exceeds 256 characters. Set name to a shorter name unique to this cluster."
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "publish" {
@@ -22,8 +33,8 @@ resource "aws_iam_role_policy" "publish" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "this" {
-  alarm_name        = coalesce(var.alarm_name, var.name)
-  alarm_description = "Alertmanager in cluster ${var.cluster_name} stopped publishing to SNS topic ${var.name}, so no Prometheus alert from the cluster is delivered. Check the Prometheus and Alertmanager pods, then the Alertmanager log for SNS publish errors."
+  alarm_name        = coalesce(var.alarm_name, local.topic_name)
+  alarm_description = "Alertmanager in cluster ${var.cluster_name} stopped publishing to SNS topic ${local.topic_name}, so no Prometheus alert from the cluster is delivered. Check the Prometheus and Alertmanager pods, then the Alertmanager log for SNS publish errors."
 
   namespace   = "AWS/SNS"
   metric_name = "NumberOfMessagesPublished"

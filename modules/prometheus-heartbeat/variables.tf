@@ -1,7 +1,7 @@
 variable "name" {
-  description = "Name of the SNS topic. Use one name per cluster."
+  description = "Name of the SNS topic. Defaults to prometheus-heartbeat- followed by the cluster name. Use a unique name per cluster."
   type        = string
-  default     = "prometheus-heartbeat"
+  default     = null
 }
 
 variable "alarm_name" {
@@ -11,7 +11,7 @@ variable "alarm_name" {
 }
 
 variable "cluster_name" {
-  description = "Cluster named in the alarm text"
+  description = "Cluster named in the alarm text and the default topic name"
   type        = string
 }
 

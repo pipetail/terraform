@@ -3,7 +3,7 @@ mock_provider "aws" {
 
   mock_resource "aws_sns_topic" {
     defaults = {
-      arn = "arn:aws:sns:eu-west-1:123456789012:prometheus-heartbeat"
+      arn = "arn:aws:sns:eu-west-1:123456789012:prometheus-heartbeat-example"
     }
   }
 }
@@ -11,6 +11,42 @@ mock_provider "aws" {
 variables {
   cluster_name  = "example"
   alarm_actions = ["arn:aws:sns:eu-west-1:123456789012:cloudwatch-alarms"]
+}
+
+run "names_the_topic_and_alarm_for_the_first_cluster" {
+  command = plan
+
+  assert {
+    condition     = aws_sns_topic.this.name == "prometheus-heartbeat-example" && aws_cloudwatch_metric_alarm.this.alarm_name == "prometheus-heartbeat-example"
+    error_message = "The default topic and alarm names must include the cluster name."
+  }
+}
+
+run "watches_a_separate_topic_for_the_second_cluster" {
+  command = plan
+
+  variables {
+    cluster_name = "second"
+  }
+
+  assert {
+    condition = (
+      aws_sns_topic.this.name == "prometheus-heartbeat-second" &&
+      aws_cloudwatch_metric_alarm.this.alarm_name == "prometheus-heartbeat-second" &&
+      aws_cloudwatch_metric_alarm.this.dimensions["TopicName"] == "prometheus-heartbeat-second"
+    )
+    error_message = "The second cluster must have its own topic and alarm."
+  }
+}
+
+run "rejects_an_oversized_default_name" {
+  command = plan
+
+  variables {
+    cluster_name = format("%0236d", 1)
+  }
+
+  expect_failures = [aws_sns_topic.this]
 }
 
 run "fires_when_the_publishes_stop" {
@@ -25,7 +61,7 @@ run "fires_when_the_publishes_stop" {
     condition = (
       aws_cloudwatch_metric_alarm.this.namespace == "AWS/SNS" &&
       aws_cloudwatch_metric_alarm.this.metric_name == "NumberOfMessagesPublished" &&
-      aws_cloudwatch_metric_alarm.this.dimensions == tomap({ TopicName = "prometheus-heartbeat" }) &&
+      aws_cloudwatch_metric_alarm.this.dimensions == tomap({ TopicName = "prometheus-heartbeat-example" }) &&
       aws_cloudwatch_metric_alarm.this.comparison_operator == "LessThanThreshold" &&
       aws_cloudwatch_metric_alarm.this.threshold == 1
     )
@@ -67,7 +103,7 @@ run "lets_only_the_given_role_publish" {
     condition = aws_iam_role_policy.publish[0].role == "example-alertmanager" && jsondecode(aws_iam_role_policy.publish[0].policy).Statement == [{
       Effect   = "Allow"
       Action   = "sns:Publish"
-      Resource = "arn:aws:sns:eu-west-1:123456789012:prometheus-heartbeat"
+      Resource = "arn:aws:sns:eu-west-1:123456789012:prometheus-heartbeat-example"
     }]
     error_message = "The role must be able to publish to the heartbeat topic and do nothing else."
   }
@@ -81,7 +117,7 @@ run "keeps_an_existing_alarm_name" {
   }
 
   assert {
-    condition     = aws_cloudwatch_metric_alarm.this.alarm_name == "prometheus-heartbeat-missing" && aws_sns_topic.this.name == "prometheus-heartbeat"
+    condition     = aws_cloudwatch_metric_alarm.this.alarm_name == "prometheus-heartbeat-missing" && aws_sns_topic.this.name == "prometheus-heartbeat-example"
     error_message = "The alarm must be able to have a name of its own."
   }
 }
