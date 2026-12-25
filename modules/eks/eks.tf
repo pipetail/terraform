@@ -11,10 +11,10 @@ locals {
   }
 
   cluster_admin_entries = [
-    for k, v in var.access_entries : k if anytrue([
-      for p in values(try(v.policy_associations, {})) :
+    for k, v in var.access_entries : k if try(anytrue([
+      for p in values(v.policy_associations) :
       endswith(p.policy_arn, ":cluster-access-policy/AmazonEKSClusterAdminPolicy") && p.access_scope.type == "cluster"
-    ])
+    ]), false)
   ]
 
   is_arm64              = contains(["arm64", "aarch64"], var.k8s_architecture)

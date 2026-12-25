@@ -13,7 +13,7 @@ output "endpoint" {
   }
 
   precondition {
-    condition     = var.enable_cluster_creator_admin_permissions || length(local.cluster_admin_entries) > 0
+    condition     = var.enable_cluster_creator_admin_permissions || var.authentication_mode != "API" || length(local.cluster_admin_entries) > 0
     error_message = "Add an entry with AmazonEKSClusterAdminPolicy and cluster scope to access_entries before disabling enable_cluster_creator_admin_permissions, or nobody can administer the cluster."
   }
 }

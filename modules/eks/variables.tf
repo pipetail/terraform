@@ -86,7 +86,7 @@ variable "enable_cluster_creator_admin_permissions" {
   type        = bool
   default     = true
   nullable    = false
-  description = "Give the identity that applies Terraform permanent cluster admin through an access entry. When false, access_entries must hold a cluster administrator."
+  description = "Give the identity that applies Terraform permanent cluster admin through an access entry. When false, access_entries must hold a cluster administrator, unless authentication_mode is API_AND_CONFIG_MAP and the aws-auth ConfigMap can hold one."
 }
 
 variable "allow_ingress" {

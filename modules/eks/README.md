@@ -67,9 +67,6 @@ access_entries = {
 }
 ```
 
-A role that only plans needs `AmazonEKSAdminViewPolicy` when the configuration has Helm releases, because
-Helm keeps its state in secrets and `AmazonEKSViewPolicy` cannot read them.
-
 ## Worker node permissions
 
 The node role has only the permissions AWS documents for Session Manager. State Manager, Inventory,
@@ -135,7 +132,7 @@ ALB with an administrator access entry.
 | <a name="input_allow_ingress"></a> [allow\_ingress](#input\_allow\_ingress) | ingress to k8s nodes to be allowed | <pre>map(object({<br/>    source_security_group_id = string<br/>    port                     = number<br/>    protocol                 = string<br/>  }))</pre> | `{}` | no |
 | <a name="input_authentication_mode"></a> [authentication\_mode](#input\_authentication\_mode) | How IAM principals authenticate to the cluster. API uses access entries only, API\_AND\_CONFIG\_MAP also reads the aws-auth ConfigMap. AWS allows the change from API\_AND\_CONFIG\_MAP to API and never the way back. | `string` | `"API"` | no |
 | <a name="input_control_plane_subnets"></a> [control\_plane\_subnets](#input\_control\_plane\_subnets) | AWS VPC subnets for the EKS control plane | `list(string)` | n/a | yes |
-| <a name="input_enable_cluster_creator_admin_permissions"></a> [enable\_cluster\_creator\_admin\_permissions](#input\_enable\_cluster\_creator\_admin\_permissions) | Give the identity that applies Terraform permanent cluster admin through an access entry. When false, access\_entries must hold a cluster administrator. | `bool` | `true` | no |
+| <a name="input_enable_cluster_creator_admin_permissions"></a> [enable\_cluster\_creator\_admin\_permissions](#input\_enable\_cluster\_creator\_admin\_permissions) | Give the identity that applies Terraform permanent cluster admin through an access entry. When false, access\_entries must hold a cluster administrator, unless authentication\_mode is API\_AND\_CONFIG\_MAP and the aws-auth ConfigMap can hold one. | `bool` | `true` | no |
 | <a name="input_endpoint_public_access"></a> [endpoint\_public\_access](#input\_endpoint\_public\_access) | Enable the public Kubernetes API endpoint alongside the private endpoint. | `bool` | `false` | no |
 | <a name="input_endpoint_public_access_cidrs"></a> [endpoint\_public\_access\_cidrs](#input\_endpoint\_public\_access\_cidrs) | IPv4 CIDRs allowed to reach the public Kubernetes API endpoint. Public access requires at least one CIDR and excludes /0. | `list(string)` | `[]` | no |
 | <a name="input_k8s_addon_version"></a> [k8s\_addon\_version](#input\_k8s\_addon\_version) | EKS addons version | `string` | `"1.36"` | no |

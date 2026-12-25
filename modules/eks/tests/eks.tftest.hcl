@@ -261,6 +261,29 @@ run "rejects_a_cluster_without_an_administrator" {
   expect_failures = [output.endpoint]
 }
 
+run "accepts_an_administrator_in_the_config_map" {
+  command = plan
+
+  variables {
+    authentication_mode                      = "API_AND_CONFIG_MAP"
+    enable_cluster_creator_admin_permissions = false
+  }
+}
+
+run "accepts_an_entry_without_policies" {
+  command = plan
+
+  variables {
+    access_entries = {
+      groups = {
+        principal_arn       = "arn:aws:iam::123456789012:role/example-groups"
+        kubernetes_groups   = ["example"]
+        policy_associations = null
+      }
+    }
+  }
+}
+
 run "rejects_an_administrator_of_one_namespace_only" {
   command = plan
 
