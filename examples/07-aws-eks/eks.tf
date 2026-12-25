@@ -1,5 +1,4 @@
-// Latest, not pinned: the weekly cycle proves the next Bottlerocket release
-// before example 05 pins it.
+// Latest, not pinned: the weekly cycle tests the newest Bottlerocket release.
 data "aws_ssm_parameter" "bottlerocket_ami" {
   name = "/aws/service/bottlerocket/aws-k8s-${var.k8s_version}/arm64/latest/image_id"
 }
