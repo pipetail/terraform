@@ -22,6 +22,7 @@ jobs:
       matrix:
         # floor: the lowest version each module's required_version allows.
         # latest: the newest Terraform release.
+        # provider-floor: normal init can hide a missing provider feature by selecting a newer release.
         terraform:
           - floor
           - latest
