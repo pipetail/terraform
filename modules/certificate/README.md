@@ -29,6 +29,10 @@ Set `create_virginia_certificate = false` for a certificate that only a load bal
 module still declares `aws.virginia`, so pass any configured provider for it:
 
 ```hcl
+provider "aws" {
+  region = "eu-west-1"
+}
+
 module "certificate" {
   source = "github.com/pipetail/terraform//modules/certificate?ref=certificate-v1.0.2"
 
