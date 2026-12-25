@@ -61,15 +61,22 @@ jobs:
             echo "RELEASE=${RELEASE}"
           } >> "$GITHUB_ENV"
 
+      - name: Setup Node.js
+        if: env.RELEASE == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+
       - name: Create GitHub release
         if: env.RELEASE == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          notes=$(node .github/scripts/module-release.mjs notes pipetail-cloud-health-ingest "$VERSION" "pipetail-cloud-health-ingest module ${VERSION}")
           gh release create "$TAG" \
             --target "$GITHUB_SHA" \
             --title "$TAG" \
-            --notes "pipetail-cloud-health-ingest module ${VERSION}"
+            --notes "$notes"
 
   readme-pins:
     needs: release

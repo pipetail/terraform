@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // These modules have their own release workflows. Tagging them here as well
@@ -122,6 +122,19 @@ function commitsTouching(base, mod) {
     });
 }
 
+export function releaseNotes(mod, version, summary) {
+  const match = SEMVER.exec(version);
+  if (!match) throw new Error(`not a version: ${version}`);
+  const guide = readFileSync(new URL("../../docs/upgrades.md", import.meta.url), "utf8");
+  const heading = `${mod} v${match[1]}`;
+  const section = guide.split(/^## /m).find((part) => part.startsWith(`${heading}\n`));
+  const readme = `https://github.com/pipetail/terraform/blob/${mod}-v${version}/modules/${mod}/README.md`;
+  const notes = [summary];
+  if (section) notes.push(`## Upgrading to ${heading}\n\n${section.slice(heading.length).trim()}`);
+  notes.push(`[Module documentation](${readme})`);
+  return notes.join("\n\n");
+}
+
 function release() {
   const sha = process.env.GITHUB_SHA || git("rev-parse", "HEAD");
   const base = resolveBase(process.env.BEFORE);
@@ -149,7 +162,7 @@ function release() {
     if (dryRun) continue;
     execFileSync(
       "gh",
-      ["release", "create", tag, "--target", sha, "--title", tag, "--notes", notes, "--latest=false"],
+      ["release", "create", tag, "--target", sha, "--title", tag, "--notes", releaseNotes(mod, version, notes), "--latest=false"],
       { stdio: "inherit" },
     );
   }
@@ -169,9 +182,10 @@ function checkTitleCli() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const cmd = process.argv[2];
   if (cmd === "release") release();
+  else if (cmd === "notes") console.log(releaseNotes(...process.argv.slice(3)));
   else if (cmd === "check-title") checkTitleCli();
   else {
-    console.error("usage: module-release.mjs release|check-title");
+    console.error("usage: module-release.mjs release|check-title|notes <module> <version> <summary>");
     process.exit(2);
   }
 }
