@@ -74,6 +74,9 @@ published on 16 December 2026.
 GuardDuty reads flow, DNS and audit logs from its own copy, so none of them has to be turned on in
 the account. `AI_ANALYST`, the investigation agent, is not managed.
 
+Not every Region has every feature. If the apply fails because AWS refuses one, name it in
+`guardduty_unsupported_features` for that Region.
+
 To stop the cost without losing the findings, add the Region to `guardduty_suspended_regions`.
 Removing it from `guardduty_regions` deletes them. Export them first if an incident may need them.
 
@@ -230,6 +233,7 @@ No modules.
 | <a name="input_guardduty_slack"></a> [guardduty\_slack](#input\_guardduty\_slack) | Function that posts the findings to Slack: the lambda\_function\_arn output of the aws-events-to-slack module. It must be in this account and may be in another Region. | <pre>object({<br/>    lambda_function_arn = string<br/>  })</pre> | `null` | no |
 | <a name="input_guardduty_suspended_regions"></a> [guardduty\_suspended\_regions](#input\_guardduty\_suspended\_regions) | Regions out of guardduty\_regions whose detector is suspended. It analyzes nothing, costs nothing and keeps its findings. | `set(string)` | `[]` | no |
 | <a name="input_guardduty_topic_name"></a> [guardduty\_topic\_name](#input\_guardduty\_topic\_name) | Name of the SNS topic for findings in each GuardDuty Region. Set it to the present name when adopting a topic, because a new name replaces the topic and drops its subscribers. | `string` | `"guardduty-findings"` | no |
+| <a name="input_guardduty_unsupported_features"></a> [guardduty\_unsupported\_features](#input\_guardduty\_unsupported\_features) | Features that AWS refuses in a Region, as a map of Region to feature names. The module does not set them there. Without the entry the apply fails on that feature. | `map(set(string))` | `{}` | no |
 | <a name="input_imds_hop_limit"></a> [imds\_hop\_limit](#input\_imds\_hop\_limit) | Account default for the IMDS hop limit, used only with imdsv2\_required. It reaches every launch template that sets no hop limit of its own. A limit of 2 lets a container on a bridge network read the instance role. The default sets no preference. | `number` | `null` | no |
 | <a name="input_imdsv2_required"></a> [imdsv2\_required](#input\_imdsv2\_required) | Require IMDSv2 on new instances that do not set http\_tokens themselves. Running instances do not change. Software that speaks only IMDSv1 loses its credentials on such an instance. | `bool` | `false` | no |
 | <a name="input_password_policy"></a> [password\_policy](#input\_password\_policy) | Settings of the password policy. All four character classes are always required. max\_age\_days expires passwords, present ones included. Unset, a new policy has no expiry and an imported one keeps its own. | <pre>object({<br/>    minimum_length   = optional(number, 14)<br/>    reuse_prevention = optional(number, 24)<br/>    max_age_days     = optional(number)<br/>  })</pre> | `{}` | no |

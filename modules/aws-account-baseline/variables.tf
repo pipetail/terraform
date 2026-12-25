@@ -130,6 +130,13 @@ variable "guardduty_feature_options" {
   }
 }
 
+variable "guardduty_unsupported_features" {
+  description = "Features that AWS refuses in a Region, as a map of Region to feature names. The module does not set them there. Without the entry the apply fails on that feature."
+  type        = map(set(string))
+  default     = {}
+  nullable    = false
+}
+
 variable "guardduty_minimum_severity" {
   description = "Lowest GuardDuty severity that is published to the SNS topics. 4 is medium, 7 is high. Lower findings stay in the GuardDuty console. 1 publishes all."
   type        = number

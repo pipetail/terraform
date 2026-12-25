@@ -283,6 +283,26 @@ run "guardduty_features_and_options_are_opt_in" {
   }
 }
 
+run "unsupported_feature_is_left_out_of_its_region_only" {
+  command = apply
+
+  variables {
+    guardduty_regions              = ["eu-west-1", "eu-south-1"]
+    guardduty_features             = ["AI_PROTECTION"]
+    guardduty_unsupported_features = { eu-south-1 = ["AI_PROTECTION"] }
+  }
+
+  assert {
+    condition     = !contains(keys(aws_guardduty_detector_feature.this), "eu-south-1/AI_PROTECTION") && length(aws_guardduty_detector_feature.this) == 13
+    error_message = "Only the refused feature of that Region may be left out."
+  }
+
+  assert {
+    condition     = aws_guardduty_detector_feature.this["eu-west-1/AI_PROTECTION"].status == "ENABLED"
+    error_message = "The feature must stay on in the other Regions."
+  }
+}
+
 run "suspended_detector_stays" {
   command = apply
 

@@ -121,6 +121,7 @@ resource "aws_guardduty_detector_feature" "this" {
   for_each = {
     for pair in setproduct(var.guardduty_regions, keys(local.guardduty_feature_options)) :
     "${pair[0]}/${pair[1]}" => { region = pair[0], name = pair[1] }
+    if !contains(lookup(var.guardduty_unsupported_features, pair[0], []), pair[1])
   }
 
   region      = each.value.region
