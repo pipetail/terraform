@@ -64,8 +64,8 @@ certificate for its hosted zone with this module.
 
 | Name | Version |
 |------|---------|
-| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.75.0 |
-| <a name="provider_aws.virginia"></a> [aws.virginia](#provider\_aws.virginia) | 6.75.0 |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | >= 4.0, < 7.0.0 |
+| <a name="provider_aws.virginia"></a> [aws.virginia](#provider\_aws.virginia) | >= 4.0, < 7.0.0 |
 
 ## Modules
 
