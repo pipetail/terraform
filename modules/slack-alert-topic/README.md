@@ -105,10 +105,7 @@ No modules.
 | <a name="input_rds_event_ids"></a> [rds\_event\_ids](#input\_rds\_event\_ids) | RDS event IDs to forward, such as RDS-EVENT-0049. Unset, every subscribed event goes to Slack. Set, the subscription passes these events and CloudWatch alarms, and drops everything else on the topic. | `list(string)` | `[]` | no |
 | <a name="input_rds_event_subscriptions"></a> [rds\_event\_subscriptions](#input\_rds\_event\_subscriptions) | RDS event subscriptions that publish to the topic. source\_type is a value such as db-instance or db-cluster. Without source\_ids every source of that type counts, and without event\_categories every category. | <pre>map(object({<br/>    name             = optional(string)<br/>    source_type      = string<br/>    source_ids       = optional(list(string))<br/>    event_categories = optional(list(string))<br/>  }))</pre> | `{}` | no |
 | <a name="input_region"></a> [region](#input\_region) | Region of the topic. CloudWatch alarms and RDS events can publish only to a topic in their own Region. Unset, the provider's Region applies. | `string` | `null` | no |
-| <a name="input_sns_service_principal"></a> [sns\_service\_principal](#input\_sns\_service\_principal) | Service principal in the Lambda permission. Set `alarm_actions` and `ok_actions` of an alarm to `module.alert_topic["<region>"].sns_topic_arn`
-of the alarm's own Region.
-
-When the topic or the function is in an opt-in Region, SNS delivers only through a Regional principal such as sns.me-central-1.amazonaws.com. | `string` | `"sns.amazonaws.com"` | no |
+| <a name="input_sns_service_principal"></a> [sns\_service\_principal](#input\_sns\_service\_principal) | Service principal in the Lambda permission. When the topic or the function is in an opt-in Region, SNS delivers only through a Regional principal such as sns.me-central-1.amazonaws.com. | `string` | `"sns.amazonaws.com"` | no |
 
 ## Outputs
 
