@@ -5,8 +5,8 @@ import {
   DescribeDBMajorEngineVersionsCommand,
 } from "@aws-sdk/client-rds";
 import { ElastiCacheClient, DescribeCacheClustersCommand } from "@aws-sdk/client-elasticache";
-import { ELASTICACHE_SUPPORT_DATES, AWS_ACCOUNT_NAME } from "../config.mjs";
-import { groupedFindings, statusText, supportStatus } from "../support-status.mjs";
+import { ELASTICACHE_SUPPORT_DATES, REDIS_MAJORS_WITHOUT_DATES } from "../config.mjs";
+import { statusText, summarizeSupport, supportReport, supportStatus } from "../support-status.mjs";
 
 const STANDARD_SUPPORT = "open-source-rds-standard-support";
 const EXTENDED_SUPPORT = "open-source-rds-extended-support";
@@ -99,7 +99,12 @@ async function getElasticacheEolWarnings(region, now) {
     seen.add(name);
 
     const major = cache.EngineVersion?.split(".")[0];
-    const status = supportStatus(ELASTICACHE_SUPPORT_DATES[cache.Engine]?.[major] || {}, now);
+    const dates = ELASTICACHE_SUPPORT_DATES[cache.Engine]?.[major];
+    if (!dates && cache.Engine === "redis" && !REDIS_MAJORS_WITHOUT_DATES.has(major)) {
+      return [{ checkError: true, region, message: `This check knows no support dates for redis ${cache.EngineVersion} of ${name}` }];
+    }
+
+    const status = supportStatus(dates || {}, now);
     if (!status) return [];
     return [{ name, engine: cache.Engine, version: cache.EngineVersion, region, extendedSupport: true, ...status }];
   });
@@ -111,34 +116,15 @@ function nextStep({ phase, extendedSupport }) {
   return "Upgrade the major version, or AWS upgrades it by itself.";
 }
 
-export function summarize(warnings) {
-  return warnings.filter((w) => !w.checkError).map((w) => `${w.name} ${w.engine} ${w.version} (${w.region}): ${statusText(w)}`);
+export function summarize(findings) {
+  return summarizeSupport(findings, (w) => `${w.name} ${w.engine} ${w.version} (${w.region})`);
 }
 
-export function format(warnings) {
-  const errors = warnings.filter((w) => w.checkError);
-  warnings = warnings.filter((w) => !w.checkError);
-
-  let text = `:warning: Engine version support report\n\n${warnings.length} engine(s) near or past the end of standard support:\n`;
-
-  text += groupedFindings(warnings, (w) => `* \`${w.name}\`: ${w.engine} ${w.version} (${w.region}), ${statusText(w)}\n  ${nextStep(w)}`);
-
-  if (errors.length > 0) {
-    text += `\n\n:x: *Check errors:*\n`;
-    for (const e of errors) {
-      text += `\n* region \`${e.region}\`: check failed: ${e.message}`;
-    }
-  }
-
-  text += `\n\nAccount: ${AWS_ACCOUNT_NAME || "Unknown"}`;
-
-  return {
-    text: `:warning: Engine version support: ${warnings.length} warning(s)`,
-    blocks: [
-      {
-        type: "section",
-        text: { type: "mrkdwn", text },
-      },
-    ],
-  };
+export function format(findings) {
+  return supportReport({
+    title: ":warning: Engine version support",
+    unit: "engine",
+    findings,
+    describe: (w) => `\`${w.name}\`: ${w.engine} ${w.version} (${w.region}), ${statusText(w)}\n  ${nextStep(w)}`,
+  });
 }

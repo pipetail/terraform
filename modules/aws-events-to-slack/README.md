@@ -98,15 +98,26 @@ the age of the newest recovery point.
 
 The daily check reads the support dates of EKS versions and of RDS and Aurora major versions from
 AWS and warns 6 months before standard support ends. After that date AWS charges extended support,
-or upgrades by itself if extended support is off for the resource or, as for MariaDB, does not exist.
-In EU (Ireland) extended support adds 0.50 USD an hour per EKS cluster and 0.112 USD per vCPU-hour
-for PostgreSQL in the first two years.
+or upgrades by itself if extended support is off for the resource or, as for MariaDB, does not
+exist. In EU (Ireland) extended support adds 0.50 USD an hour per EKS cluster
+([price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEKS/current/eu-west-1/index.json))
+and 0.112 USD per vCPU-hour for PostgreSQL in the first two years
+([price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/eu-west-1/index.json)).
 
-A version with more than 3 months left, or one in extended support, is reported on Mondays. In the
-last 3 months of either phase, and after support has ended, it is reported on every run.
+| What | Reported |
+|---|---|
+| Standard or extended support ends in more than 14 days | Mondays |
+| Standard or extended support ends within 14 days | every run |
+| Support has ended | Mondays |
+| Check error: a version without dates, or a refused AWS call | the first run that sees it, then Mondays |
+
+"Mondays" means the runs on a Monday (UTC), so keep one in `daily_check_schedule`. To know which
+check errors are new, the Lambda looks for them in the last 6 days of its own log.
 
 ElastiCache has no API for these dates, so the Lambda carries the
 [published schedule](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/extended-support-versions.html).
+Not reported are Redis OSS 7 and Valkey, for which AWS lists no date, and DocumentDB and Neptune,
+which this check does not cover.
 
 ## Slack credentials
 

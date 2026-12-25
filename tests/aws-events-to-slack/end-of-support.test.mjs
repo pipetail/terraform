@@ -32,6 +32,7 @@ registerHooks({
   },
 });
 
+await import("./secret-stub.mjs");
 process.env.AWS_ACCOUNT_NAME = "example-account";
 
 const eks = await import("../../src/aws-events-to-slack/lib/checks/eks-eol.mjs");
@@ -76,7 +77,7 @@ function withClusters(clusters) {
         { clusterVersion: "2.4" },
       ] }
       : { nextToken: "page-2", clusterVersions: [
-        { clusterVersion: "2.0", endOfStandardSupportDate: new Date("2029-02-01"), endOfExtendedSupportDate: new Date("2030-02-01") },
+        { clusterVersion: "2.0", endOfStandardSupportDate: new Date("2029-02-01"), endOfExtendedSupportDate: new Date("2030-01-15") },
         { clusterVersion: "2.1", endOfStandardSupportDate: new Date("2029-12-01"), endOfExtendedSupportDate: new Date("2030-12-01") },
         { clusterVersion: "2.2", endOfStandardSupportDate: new Date("2030-05-01"), endOfExtendedSupportDate: new Date("2031-05-01") },
       ] };
@@ -90,13 +91,13 @@ describe("EKS version support", () => {
     const findings = await eks.check(["eu-west-1"]);
 
     assert.deepEqual(findings.map((f) => [f.name, f.severity, f.phase, f.endDate]), [
-      ["last", "urgent", "extended", "2030-02-01"],
+      ["last", "urgent", "extended", "2030-01-15"],
       ["paying", "extended", "extended", "2030-12-01"],
       ["soon", "warning", "standard", "2030-05-01"],
     ]);
     const text = eks.format(findings).blocks[0].text.text;
     assert.match(text, /`soon`: EKS 2\.2 \(eu-west-1\), standard support ends on 2030-05-01, 4 month\(s\) remaining\n {2}Upgrade before this date\. After it AWS charges/);
-    assert.match(text, /In extended support\*:\n\n\* `paying`/);
+    assert.match(text, /In extended support:\*\n\n\* `paying`/);
   });
 
   it("names the forced upgrade for a cluster that refuses extended support", async () => {
@@ -108,7 +109,7 @@ describe("EKS version support", () => {
     assert.doesNotMatch(text, /charges/);
   });
 
-  it("keeps an overdue cluster urgent when it refuses extended support", async () => {
+  it("reports an overdue cluster as ended when it refuses extended support", async () => {
     withClusters({ overdue: { version: "2.1", upgradePolicy: { supportType: "STANDARD" } } });
 
     const findings = await eks.check(["eu-west-1"]);
@@ -165,15 +166,15 @@ describe("Engine version support", () => {
 
     assert.deepEqual(findings.map((f) => [f.name, f.severity, f.phase, f.extendedSupport]), [
       ["orders", "extended", "extended", true],
-      ["grafana", "urgent", "standard", true],
-      ["opted-out", "urgent", "standard", false],
+      ["grafana", "warning", "standard", true],
+      ["opted-out", "warning", "standard", false],
     ]);
     const text = engines.format(findings).blocks[0].text.text;
-    assert.match(text, /`grafana`: postgres 14\.20 \(eu-west-1\), standard support ends on 2030-02-28, 2 month\(s\) remaining\n {2}.*AWS charges/);
+    assert.match(text, /`grafana`: postgres 14\.20 \(eu-west-1\), standard support ends on 2030-02-28, 51 day\(s\) remaining\n {2}.*AWS charges/);
     assert.match(text, /`opted-out`.*\n {2}.*AWS upgrades it by itself/);
   });
 
-  it("keeps an overdue database urgent when it refuses extended support", async () => {
+  it("reports an overdue database as ended when it refuses extended support", async () => {
     responses.DescribeDBClustersCommand = { DBClusters: [{
       DBClusterIdentifier: "orders",
       Engine: "aurora-mysql",
@@ -223,17 +224,23 @@ describe("Engine version support", () => {
     ].map(([engine, name]) => ({ checkError: true, region: "eu-west-1", message: `AWS returned no support dates for ${engine} of ${name}` })));
   });
 
-  it("reports Redis OSS 6 once per group and stays quiet on engines without a published date", async () => {
+  it("reports Redis OSS 6 once per group, unknown majors as errors, and nothing for Redis OSS 7 and Valkey", async () => {
     responses.DescribeCacheClustersCommand = { CacheClusters: [
       { CacheClusterId: "cart-001", ReplicationGroupId: "cart", Engine: "redis", EngineVersion: "6.2.6" },
       { CacheClusterId: "cart-002", ReplicationGroupId: "cart", Engine: "redis", EngineVersion: "6.2.6" },
       { CacheClusterId: "plain-001", Engine: "redis", EngineVersion: "7.1.0" },
+      { CacheClusterId: "old-001", Engine: "redis", EngineVersion: "3.2.10" },
+      { CacheClusterId: "next-001", Engine: "redis", EngineVersion: "9.0.0" },
       { CacheClusterId: "valkey-001", Engine: "valkey", EngineVersion: "8.1.0" },
     ] };
 
     const findings = await engines.check(["eu-west-1"]);
 
-    assert.deepEqual(findings.map((f) => [f.name, f.severity]), [["cart", "urgent"]]);
+    assert.deepEqual(findings.map((f) => f.message ?? [f.name, f.severity]), [
+      ["cart", "extended"],
+      "This check knows no support dates for redis 3.2.10 of old-001",
+      "This check knows no support dates for redis 9.0.0 of next-001",
+    ]);
   });
 
   it("reports a refused lookup of the dates", async () => {
@@ -241,5 +248,47 @@ describe("Engine version support", () => {
     responses.DescribeDBMajorEngineVersionsCommand = new Error("AccessDenied");
 
     assert.deepEqual(await engines.check(["eu-west-1"]), [{ checkError: true, region: "eu-west-1", message: "AccessDenied" }]);
+  });
+});
+
+describe("Support reports", () => {
+  const error = { checkError: true, region: "eu-west-1", message: "AWS returned no support dates for postgres 99.1 of unknown-db" };
+  const databases = (count) => Array.from({ length: count }, (_, i) => ({
+    name: `db-${i}`,
+    engine: "postgres",
+    version: "14.20",
+    region: "eu-west-1",
+    severity: "warning",
+    phase: "standard",
+    endDate: "2030-02-28",
+    daysRemaining: 52,
+    extendedSupport: true,
+  }));
+
+  for (const [name, check] of [["EKS", eks], ["engines", engines]]) {
+    it(`counts a check error of ${name} in the notification, the report and the log line`, () => {
+      const report = check.format([error]);
+
+      assert.match(report.text, /: 0 warning\(s\), 1 check error\(s\)$/);
+      assert.match(report.blocks[0].text.text, /near or past the end of standard support, 1 check error\(s\)/);
+      assert.deepEqual(check.summarize([error]), ["eu-west-1: check failed: AWS returned no support dates for postgres 99.1 of unknown-db"]);
+    });
+  }
+
+  it("puts errors first and splits a long report without losing an entry", () => {
+    const texts = engines.format([...databases(20), error]).blocks.map((b) => b.text.text);
+
+    assert.ok(texts[0].includes("unknown-db"));
+    assert.ok(texts.every((t) => t.length <= 3000));
+    for (const { name } of databases(20)) assert.ok(texts.join("\n").includes(`\`${name}\``), name);
+    assert.equal(texts.at(-1), "Account: example-account");
+  });
+
+  it("says how many entries do not fit", () => {
+    const texts = engines.format([error, ...databases(500)]).blocks.map((b) => b.text.text);
+
+    const listed = texts.join("\n").match(/`db-\d+`/g).length;
+    assert.ok(texts.length <= 50, "Slack takes 50 blocks");
+    assert.equal(texts.at(-1), `${500 - listed} more not shown\nAccount: example-account`);
   });
 });

@@ -1,6 +1,5 @@
 import { EKSClient, ListClustersCommand, DescribeClusterCommand, DescribeClusterVersionsCommand } from "@aws-sdk/client-eks";
-import { AWS_ACCOUNT_NAME } from "../config.mjs";
-import { groupedFindings, statusText, supportStatus } from "../support-status.mjs";
+import { statusText, summarizeSupport, supportReport, supportStatus } from "../support-status.mjs";
 
 export async function check(regions) {
   const now = new Date();
@@ -78,34 +77,15 @@ function nextStep({ phase, extendedSupport }) {
   return "Upgrade the cluster, or AWS upgrades the control plane by itself.";
 }
 
-export function summarize(warnings) {
-  return warnings.filter((w) => !w.checkError).map((w) => `${w.name} EKS ${w.version} (${w.region}): ${statusText(w)}`);
+export function summarize(findings) {
+  return summarizeSupport(findings, (w) => `${w.name} EKS ${w.version} (${w.region})`);
 }
 
-export function format(warnings) {
-  const errors = warnings.filter((w) => w.checkError);
-  warnings = warnings.filter((w) => !w.checkError);
-
-  let text = `:wheel_of_dharma: EKS version support report\n\n${warnings.length} cluster(s) near or past the end of standard support:\n`;
-
-  text += groupedFindings(warnings, (w) => `* \`${w.name}\`: EKS ${w.version} (${w.region}), ${statusText(w)}\n  ${nextStep(w)}`);
-
-  if (errors.length > 0) {
-    text += `\n\n:x: *Check errors:*\n`;
-    for (const e of errors) {
-      text += `\n* region \`${e.region}\`: check failed: ${e.message}`;
-    }
-  }
-
-  text += `\n\nAccount: ${AWS_ACCOUNT_NAME || "Unknown"}`;
-
-  return {
-    text: `:wheel_of_dharma: EKS version support: ${warnings.length} warning(s)`,
-    blocks: [
-      {
-        type: "section",
-        text: { type: "mrkdwn", text },
-      },
-    ],
-  };
+export function format(findings) {
+  return supportReport({
+    title: ":wheel_of_dharma: EKS version support",
+    unit: "cluster",
+    findings,
+    describe: (w) => `\`${w.name}\`: EKS ${w.version} (${w.region}), ${statusText(w)}\n  ${nextStep(w)}`,
+  });
 }

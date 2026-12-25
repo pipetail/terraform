@@ -24,8 +24,10 @@ export const ELASTICACHE_SUPPORT_DATES = {
   },
 };
 
+export const REDIS_MAJORS_WITHOUT_DATES = new Set(["7"]);
+
 export const EOL_WARNING_MONTHS = parseInt(process.env.EOL_WARNING_MONTHS) || 6;
-export const EOL_URGENT_MONTHS = parseInt(process.env.EOL_URGENT_MONTHS) || 3;
+export const EOL_URGENT_DAYS = parseInt(process.env.EOL_URGENT_DAYS) || 14;
 export const CERT_EXPIRY_WARNING_DAYS = parseInt(process.env.CERT_EXPIRY_WARNING_DAYS) || 30;
 export const CERT_EXPIRY_URGENT_DAYS = parseInt(process.env.CERT_EXPIRY_URGENT_DAYS) || 7;
 export const ELASTICACHE_UPDATE_URGENT_DAYS = parseInt(process.env.ELASTICACHE_UPDATE_URGENT_DAYS) || 14;

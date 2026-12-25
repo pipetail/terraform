@@ -1,5 +1,6 @@
 import { AWS_REGIONS, ELASTICACHE_UPDATE_URGENT_DAYS } from "../config.mjs";
 import { postToSlack, logSlackForward, severityFromColor } from "../slack.mjs";
+import { trackErrors } from "../seen-errors.mjs";
 import * as rdsMaintenance from "../checks/rds-maintenance.mjs";
 import * as elasticacheUpdates from "../checks/elasticache-updates.mjs";
 import * as engineEol from "../checks/engine-eol.mjs";
@@ -10,7 +11,7 @@ import * as iamAccessKeys from "../checks/iam-access-keys.mjs";
 import * as ebsResources from "../checks/ebs-resources.mjs";
 import * as amiCleanup from "../checks/ami-cleanup.mjs";
 
-const isUrgentEol = (f) => f.severity === "urgent" || f.severity === "expired";
+const isUrgentEol = (f) => f.severity === "urgent";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const isUrgentElastiCacheUpdate = (f) =>
@@ -27,9 +28,9 @@ const checks = [
     frequency: "weekly",
     dailyIf: isUrgentElastiCacheUpdate,
   },
-  { name: "Engine EOL", module: engineEol, regional: true, frequency: "weekly", dailyIf: isUrgentEol },
+  { name: "Engine EOL", module: engineEol, regional: true, frequency: "weekly", dailyIf: isUrgentEol, errorsOnce: true },
   { name: "ACM certificates", module: acmCertificates, regional: true },
-  { name: "EKS EOL", module: eksEol, regional: true, frequency: "weekly", dailyIf: isUrgentEol },
+  { name: "EKS EOL", module: eksEol, regional: true, frequency: "weekly", dailyIf: isUrgentEol, errorsOnce: true },
   { name: "Savings Plans", module: savingsPlans, regional: false },
   { name: "IAM access keys", module: iamAccessKeys, regional: false, frequency: "weekly" },
   { name: "EBS resources", module: ebsResources, regional: true },
@@ -49,6 +50,7 @@ function findingsBody(module, findings) {
 }
 
 export async function handleScheduledCheck() {
+  const tracker = trackErrors();
   const dayOfWeek = new Date().getUTCDay();
   const isMonday = dayOfWeek === 1;
   const activeChecks = checks.filter((c) => c.frequency !== "weekly" || isMonday || c.dailyIf);
@@ -64,8 +66,10 @@ export async function handleScheduledCheck() {
     }
 
     let findings = results[i].value;
-    if (activeChecks[i].frequency === "weekly" && !isMonday) {
-      findings = findings.filter(activeChecks[i].dailyIf);
+    const { name, frequency, dailyIf, errorsOnce } = activeChecks[i];
+    const errors = errorsOnce ? findings.filter((f) => f.checkError) : [];
+    if (frequency === "weekly" && !isMonday) {
+      findings = [...await tracker.onlyNew(name, errors), ...findings.filter(dailyIf)];
     }
     if (findings.length > 0) {
       const message = activeChecks[i].module.format(findings);
@@ -77,8 +81,10 @@ export async function handleScheduledCheck() {
         body: findingsBody(activeChecks[i].module, findings),
       });
     } else {
-      console.log(`No ${activeChecks[i].name} findings`);
+      console.log(`No ${name} findings to report`);
     }
+    // Only after the post, so that an error whose message failed is reported by the next run.
+    tracker.markSeen(name, errors);
   }
 
   return { statusCode: 200, body: "OK" };

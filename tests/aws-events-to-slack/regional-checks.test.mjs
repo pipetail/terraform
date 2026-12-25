@@ -40,6 +40,7 @@ registerHooks({
   },
 });
 
+await import("./secret-stub.mjs");
 process.env.AWS_ACCOUNT_NAME = "example-account";
 
 const FAILING_REGION = "me-central-1";
@@ -119,14 +120,14 @@ after(() => mock.restoreAll());
 const CASES = [
   { file: "rds-maintenance", marker: "app-db" },
   { file: "elasticache-updates", marker: "app-cache" },
-  { file: "engine-eol", marker: "app-aurora" },
-  { file: "eks-eol", marker: "app-eks" },
+  { file: "engine-eol", marker: "app-aurora", summarizesErrors: true },
+  { file: "eks-eol", marker: "app-eks", summarizesErrors: true },
   { file: "ebs-resources", marker: "vol-0123456789abcdef0" },
   { file: "ami-cleanup", marker: "ami-0000000000000old" },
 ];
 
 describe("regional checks isolate a failing region", () => {
-  for (const { file, marker } of CASES) {
+  for (const { file, marker, summarizesErrors } of CASES) {
     it(`${file} keeps the healthy region's findings and records the failure`, async () => {
       const check = await import(`../../src/aws-events-to-slack/lib/checks/${file}.mjs`);
       const result = await check.check(REGIONS);
@@ -141,8 +142,8 @@ describe("regional checks isolate a failing region", () => {
       }
 
       const summary = check.summarize(result);
-      assert.equal(summary.length, findings.length);
-      assert.ok(summary.every((line) => !line.includes(FAILING_REGION)));
+      assert.equal(summary.length, findings.length + (summarizesErrors ? errors.length : 0));
+      assert.equal(summary.some((line) => line.includes(FAILING_REGION)), Boolean(summarizesErrors));
 
       const text = check.format(result).blocks[0].text.text;
       assert.ok(text.includes(marker), `report lists ${marker}`);
