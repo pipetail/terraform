@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   bumpFor,
   checkTitle,
@@ -104,4 +108,36 @@ test("the Bottlerocket AMI workflow opens a PR whose title passes checkTitle", (
     readdirSync(new URL("modules/", repo), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name),
   );
   assert.deepEqual(checkTitle(title, [file], modules), []);
+});
+
+test("release covers every commit since the module's own tag, not only the last push", (t) => {
+  const repo = mkdtempSync(join(tmpdir(), "module-release-"));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (...args) =>
+    execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { cwd: repo, env, encoding: "utf8" }).trim();
+  const commit = (subject, file) => {
+    mkdirSync(dirname(join(repo, file)), { recursive: true });
+    writeFileSync(join(repo, file), subject);
+    git("add", ".");
+    git("commit", "-q", "-m", subject);
+  };
+
+  git("init", "-q");
+  commit("feat(eks): add module", "modules/eks/main.tf");
+  commit("feat(kms): add module", "modules/kms/main.tf");
+  git("tag", "eks-v1.0.0");
+  git("tag", "kms-v1.0.0");
+  commit("feat(eks): add an input", "modules/eks/variables.tf");
+  commit("docs(kms): describe the key", "modules/kms/README.md");
+  const before = git("rev-parse", "HEAD");
+  commit("chore(ci): change the release", "release.txt");
+
+  const script = fileURLToPath(new URL("../../.github/scripts/module-release.mjs", import.meta.url));
+  const out = execFileSync(process.execPath, [script, "release"], {
+    cwd: repo,
+    env: { ...env, BEFORE: before, DRY_RUN: "1" },
+    encoding: "utf8",
+  });
+  assert.equal(out, "eks-v1.1.0 (was 1.0.0)\n");
 });

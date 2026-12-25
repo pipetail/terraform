@@ -91,22 +91,6 @@ function latestVersion(mod) {
   return null;
 }
 
-function resolveBase(before) {
-  if (before) {
-    try {
-      git("cat-file", "-e", `${before}^{commit}`);
-      return before;
-    } catch {
-      // A new branch or a force-push reports a "before" SHA that is not in this clone.
-    }
-  }
-  try {
-    return git("rev-parse", "HEAD^");
-  } catch {
-    return null;
-  }
-}
-
 function commitsTouching(base, mod) {
   const out = git(
     "log", "--format=%s%x1f%b%x1e", `${base}..HEAD`, "--",
@@ -137,7 +121,6 @@ export function releaseNotes(mod, version, summary) {
 
 function release() {
   const sha = process.env.GITHUB_SHA || git("rev-parse", "HEAD");
-  const base = resolveBase(process.env.BEFORE);
   const dryRun = process.env.DRY_RUN === "1";
 
   for (const mod of moduleNames()) {
@@ -150,8 +133,9 @@ function release() {
       version = nextVersion(null);
       notes = `First release of the ${mod} module.`;
     } else {
-      if (!base) continue;
-      const commits = commitsTouching(base, mod);
+      // GitHub cancels a queued run when a newer push arrives, so github.event.before
+      // can skip commits that no run has released.
+      const commits = commitsTouching(`refs/tags/${mod}-v${current}`, mod);
       if (commits.length === 0) continue;
       version = nextVersion(current, maxBump(commits.map((c) => bumpFor(c.subject, c.body))));
       notes = commits.map((c) => `- ${c.subject}`).join("\n");
