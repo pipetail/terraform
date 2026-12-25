@@ -66,6 +66,10 @@ cloudtrail_forward_regions = ["us-east-1", "us-east-2", "us-west-2", "eu-north-1
 The events need a CloudTrail trail that logs management events in these regions. Remove any rule of
 your own that forwards the same events, or each arrives twice.
 
+A second instance of this module with `cloudtrail_enabled` in a forwarded region posts each of these
+events twice, once from its own region and once from here. Leave that region out of
+`cloudtrail_forward_regions`, or turn `cloudtrail_enabled` off in the second instance.
+
 ## Slack credentials
 
 `slack_webhook_secret_arn` is the ARN of an externally-managed Secrets Manager secret holding a
