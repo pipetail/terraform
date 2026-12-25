@@ -19,6 +19,119 @@ locals {
 
   oidc_provider_arn = var.create_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : data.aws_iam_openid_connect_provider.github[0].arn
 
+  plan_state_object_arns = coalesce(
+    var.plan_state_object_arns,
+    [for arn in var.terraform_state_bucket_arns : "${arn}/*"],
+  )
+
+  plan_lock_object_arns = [for arn in local.plan_state_object_arns : "${arn}.tflock"]
+
+  plan_readable_object_arns = concat(
+    local.plan_state_object_arns,
+    local.plan_lock_object_arns,
+    var.plan_object_arns,
+  )
+
+  // An action that a resource refresh calls would fail every plan here.
+  plan_runtime_data_actions = [
+    "codebuild:BatchGetBuildBatches",
+    "codebuild:BatchGetBuilds",
+    "dynamodb:BatchGetItem",
+    "dynamodb:GetRecords",
+    "dynamodb:PartiQLSelect",
+    "dynamodb:Query",
+    "dynamodb:Scan",
+    "dynamodb:SearchVectors",
+    "ec2:GetConsoleOutput",
+    "ec2:GetConsoleScreenshot",
+    "ecs:DescribeTasks",
+    "kinesis:GetRecords",
+    "kinesis:SubscribeToShard",
+    "logs:FilterLogEvents",
+    "logs:GetLogEvents",
+    "logs:GetLogRecord",
+    "logs:GetQueryResults",
+    "logs:StartLiveTail",
+    "logs:StartQuery",
+    "rds:DownloadCompleteDBLogFile",
+    "rds:DownloadDBLogFilePortion",
+    // A receive also hides the message from the queue's own consumer.
+    "sqs:ReceiveMessage",
+    "ssm:DescribeAutomationExecutions",
+    "ssm:DescribeAutomationStepExecutions",
+    "ssm:GetAutomationExecution",
+    "ssm:GetCommandInvocation",
+    "ssm:ListCommandInvocations",
+    "states:DescribeExecution",
+    "states:GetActivityTask",
+    "states:GetExecutionHistory",
+  ]
+
+  plan_deny_statements = [
+    for statement in [
+      merge(
+        {
+          Sid    = "NoOtherSecretValues"
+          Effect = "Deny"
+          Action = ["secretsmanager:GetSecretValue"]
+        },
+        length(var.plan_secret_arns) == 0 ? { Resource = ["*"] } : { NotResource = var.plan_secret_arns },
+      ),
+      {
+        // SSM decrypts a SecureString with the caller's kms:Decrypt and passes
+        // the parameter ARN as encryption context.
+        Sid      = "NoOtherParameterValues"
+        Effect   = "Deny"
+        Action   = ["kms:Decrypt"]
+        Resource = ["*"]
+        Condition = merge(
+          { StringLike = { "kms:ViaService" = "ssm.*.amazonaws.com" } },
+          length(var.plan_ssm_parameter_arns) == 0 ? {} : {
+            StringNotLike = { "kms:EncryptionContext:PARAMETER_ARN" = var.plan_ssm_parameter_arns }
+          },
+        )
+      },
+      {
+        // GetParameter without decryption returns the ciphertext, which a
+        // direct Decrypt would open past the statement above.
+        Sid       = "NoDirectDecrypt"
+        Effect    = "Deny"
+        Action    = ["kms:Decrypt"]
+        Resource  = ["*"]
+        Condition = { Null = { "kms:ViaService" = "true" } }
+      },
+      merge(
+        {
+          Sid    = "NoOtherObjects"
+          Effect = "Deny"
+          Action = ["s3:GetObject"]
+        },
+        length(local.plan_readable_object_arns) == 0 ? { Resource = ["*"] } : { NotResource = local.plan_readable_object_arns },
+      ),
+      {
+        // An old state version can hold a secret that has since left the state.
+        Sid      = "NoObjectVersions"
+        Effect   = "Deny"
+        Action   = ["s3:GetObjectVersion"]
+        Resource = ["*"]
+      },
+      merge(
+        {
+          Sid    = "NoOtherTableItems"
+          Effect = "Deny"
+          Action = ["dynamodb:GetItem"]
+        },
+        length(var.terraform_lock_table_arns) == 0 ? { Resource = ["*"] } : { NotResource = var.terraform_lock_table_arns },
+      ),
+      {
+        Sid      = "NoRuntimeData"
+        Effect   = "Deny"
+        Action   = concat(local.plan_runtime_data_actions, var.plan_denied_actions)
+        Resource = ["*"]
+      },
+    ] : statement if var.plan_deny_data_reads
+  ]
+
   plan_state_statements = concat(
     length(var.terraform_state_bucket_arns) == 0 ? [] : [
       {
@@ -31,7 +144,7 @@ locals {
         Sid      = "StateRead"
         Effect   = "Allow"
         Action   = ["s3:GetObject"]
-        Resource = [for arn in var.terraform_state_bucket_arns : "${arn}/*"]
+        Resource = local.plan_state_object_arns
       },
       {
         // The S3 backend's native lock (use_lockfile) writes and deletes a
@@ -39,7 +152,7 @@ locals {
         Sid      = "StateLockFile"
         Effect   = "Allow"
         Action   = ["s3:PutObject", "s3:DeleteObject"]
-        Resource = [for arn in var.terraform_state_bucket_arns : "${arn}/*.tflock"]
+        Resource = local.plan_lock_object_arns
       },
     ],
     length(var.terraform_lock_table_arns) == 0 ? [] : [
@@ -81,6 +194,7 @@ locals {
         Resource = var.plan_kms_key_arns
       },
     ],
+    local.plan_deny_statements,
   )
 }
 

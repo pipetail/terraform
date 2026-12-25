@@ -21,6 +21,45 @@ table, `secretsmanager:GetSecretValue` on the named secrets and `kms:Decrypt` wi
 `kms:GenerateDataKey` on the named keys. Plan workflows assume `plan_role_arn`, so the admin role
 (`role_arn`) needs no `allowed_subjects` and stays on the default branch.
 
+### Deny stored data
+
+`ReadOnlyAccess` reads more than configuration: log events, table items, S3 objects, SecureString
+parameters and queued messages. A pull request runs its own code in the plan, so
+`plan_deny_data_reads = true` denies the plan role all of these. It keeps the state objects, the
+lock tables, `plan_secret_arns`, `plan_ssm_parameter_arns` and `plan_object_arns`.
+
+The state itself often holds secrets in plain text. When one bucket holds several states, name
+those of this repository in `plan_state_object_arns`, or a plan can read the others.
+
+Some configuration carries secrets too, such as the environment of a Lambda function or an ECS task
+definition. A refresh of these resources needs the same calls, so the module leaves them open. Deny
+them with `plan_denied_actions` when the configuration manages none:
+
+```hcl
+enable_plan_role            = true
+terraform_state_bucket_arns = ["arn:aws:s3:::example-terraform-state"]
+plan_state_object_arns      = ["arn:aws:s3:::example-terraform-state/infrastructure"]
+
+plan_deny_data_reads = true
+plan_denied_actions = [
+  "ecs:DescribeTaskDefinition",
+  "lambda:GetFunction",
+  "lambda:GetFunctionConfiguration",
+  "lambda:ListFunctions",
+  "lambda:ListVersionsByFunction",
+]
+```
+
+The denies cover the services above, not all that `ReadOnlyAccess` can read. Among others the plan
+role still reads documents in OpenSearch (`es:ESHttpGet`), rows in Keyspaces (`cassandra:Select`) and
+SimpleDB (`sdb:Select`), Athena results (`athena:GetQueryResults`, `athena:GetQueryResultsStream`),
+S3 Tables and S3 Vectors (`s3tables:GetTableData`, `s3vectors:GetVectors`, `s3vectors:QueryVectors`),
+container images (`ecr:GetDownloadUrlForLayer`) and CodeCommit code (`codecommit:GitPull`). Add those
+of the services that the account uses to `plan_denied_actions`.
+
+Only the plan role changes, so the apply role can always turn this off again. A plan that fails with
+`explicit deny` names the action and the resource. Add the resource to the matching list.
+
 ## Restrict role access by workflow
 
 Each role can require a matching `job_workflow_ref` in addition to its exact audience and
@@ -120,10 +159,15 @@ No modules.
 | <a name="input_job_workflow_refs"></a> [job\_workflow\_refs](#input\_job\_workflow\_refs) | Exact OIDC `job_workflow_ref` values for the apply role (StringEquals). Null omits the workflow check. | `list(string)` | `null` | no |
 | <a name="input_managed_policy_arns"></a> [managed\_policy\_arns](#input\_managed\_policy\_arns) | IAM Managed Policy ARNs to be attached to the created IAM Role | `list(any)` | `[]` | no |
 | <a name="input_plan_allowed_subjects"></a> [plan\_allowed\_subjects](#input\_plan\_allowed\_subjects) | Exact OIDC `sub` claims allowed to assume the plan role, matched with StringEquals. Defaults to the repository's pull requests and default branch. | `list(string)` | `null` | no |
+| <a name="input_plan_denied_actions"></a> [plan\_denied\_actions](#input\_plan\_denied\_actions) | Further actions denied to the plan role when `plan_deny_data_reads` is true, e.g. `lambda:GetFunction` if the configuration manages no Lambda function. | `list(string)` | `[]` | no |
+| <a name="input_plan_deny_data_reads"></a> [plan\_deny\_data\_reads](#input\_plan\_deny\_data\_reads) | Deny the plan role the stored data that ReadOnlyAccess can read: secret values, SecureString parameters, S3 objects, table items, log events, database logs, queued messages, and command and console output. State objects, lock tables, `plan_secret_arns`, `plan_ssm_parameter_arns` and `plan_object_arns` stay readable. A plan that reads anything else fails. | `bool` | `false` | no |
 | <a name="input_plan_job_workflow_refs"></a> [plan\_job\_workflow\_refs](#input\_plan\_job\_workflow\_refs) | OIDC `job_workflow_ref` patterns for the plan role (StringLike). Null omits the workflow check. | `list(string)` | `null` | no |
 | <a name="input_plan_kms_key_arns"></a> [plan\_kms\_key\_arns](#input\_plan\_kms\_key\_arns) | KMS key ARNs the plan role may decrypt and generate data keys with (an SSE-KMS state bucket needs both to write a lock file), e.g. the state bucket's key or the key of a secret in `plan_secret_arns`. | `list(string)` | `[]` | no |
+| <a name="input_plan_object_arns"></a> [plan\_object\_arns](#input\_plan\_object\_arns) | ARNs of further S3 objects the plan reads when `plan_deny_data_reads` is true, e.g. those behind `aws_s3_object` resources and data sources. | `list(string)` | `[]` | no |
 | <a name="input_plan_role_name"></a> [plan\_role\_name](#input\_plan\_role\_name) | Name of the read-only plan IAM Role | `string` | `"github_actions_plan"` | no |
 | <a name="input_plan_secret_arns"></a> [plan\_secret\_arns](#input\_plan\_secret\_arns) | Secrets Manager secret ARNs whose values the plan has to read (ReadOnlyAccess does not include secretsmanager:GetSecretValue). | `list(string)` | `[]` | no |
+| <a name="input_plan_ssm_parameter_arns"></a> [plan\_ssm\_parameter\_arns](#input\_plan\_ssm\_parameter\_arns) | ARNs of the SecureString parameters the plan decrypts when `plan_deny_data_reads` is true. A refresh of an `aws_ssm_parameter` resource or data source decrypts its value. | `list(string)` | `[]` | no |
+| <a name="input_plan_state_object_arns"></a> [plan\_state\_object\_arns](#input\_plan\_state\_object\_arns) | ARNs of the state objects the plan reads, e.g. `arn:aws:s3:::example-terraform-state/infrastructure`. Set it with `plan_deny_data_reads` when the state bucket also holds states of others. Null means every object in `terraform_state_bucket_arns`. | `list(string)` | `null` | no |
 | <a name="input_repository_name"></a> [repository\_name](#input\_repository\_name) | Github org and repository name (full path) to be allowed in OIDC | `string` | `""` | no |
 | <a name="input_role_name"></a> [role\_name](#input\_role\_name) | IAM Role name to be created | `string` | `"github_actions"` | no |
 | <a name="input_terraform_lock_table_arns"></a> [terraform\_lock\_table\_arns](#input\_terraform\_lock\_table\_arns) | ARNs of the DynamoDB state lock tables, when the backend locks with one. The plan role may take and release locks in them. | `list(string)` | `[]` | no |

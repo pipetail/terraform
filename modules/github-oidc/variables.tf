@@ -101,3 +101,38 @@ variable "plan_kms_key_arns" {
   description = "KMS key ARNs the plan role may decrypt and generate data keys with (an SSE-KMS state bucket needs both to write a lock file), e.g. the state bucket's key or the key of a secret in `plan_secret_arns`."
   default     = []
 }
+
+variable "plan_deny_data_reads" {
+  type        = bool
+  description = "Deny the plan role the stored data that ReadOnlyAccess can read: secret values, SecureString parameters, S3 objects, table items, log events, database logs, queued messages, and command and console output. State objects, lock tables, `plan_secret_arns`, `plan_ssm_parameter_arns` and `plan_object_arns` stay readable. A plan that reads anything else fails."
+  default     = false
+}
+
+variable "plan_state_object_arns" {
+  type        = list(string)
+  description = "ARNs of the state objects the plan reads, e.g. `arn:aws:s3:::example-terraform-state/infrastructure`. Set it with `plan_deny_data_reads` when the state bucket also holds states of others. Null means every object in `terraform_state_bucket_arns`."
+  default     = null
+
+  validation {
+    condition     = var.plan_state_object_arns == null ? true : length(var.plan_state_object_arns) > 0
+    error_message = "Set plan_state_object_arns to null or a non-empty list of object ARNs."
+  }
+}
+
+variable "plan_object_arns" {
+  type        = list(string)
+  description = "ARNs of further S3 objects the plan reads when `plan_deny_data_reads` is true, e.g. those behind `aws_s3_object` resources and data sources."
+  default     = []
+}
+
+variable "plan_ssm_parameter_arns" {
+  type        = list(string)
+  description = "ARNs of the SecureString parameters the plan decrypts when `plan_deny_data_reads` is true. A refresh of an `aws_ssm_parameter` resource or data source decrypts its value."
+  default     = []
+}
+
+variable "plan_denied_actions" {
+  type        = list(string)
+  description = "Further actions denied to the plan role when `plan_deny_data_reads` is true, e.g. `lambda:GetFunction` if the configuration manages no Lambda function."
+  default     = []
+}

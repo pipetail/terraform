@@ -331,3 +331,122 @@ run "plan_role_cannot_write_state_digests" {
     error_message = "The plan role must still be able to take a lock in the lock table."
   }
 }
+
+run "plan_role_keeps_its_data_reads_by_default" {
+  command = apply
+
+  variables {
+    enable_plan_role            = true
+    terraform_state_bucket_arns = ["arn:aws:s3:::example-terraform-state"]
+  }
+
+  assert {
+    condition     = alltrue([for s in jsondecode(aws_iam_role_policy.plan[0].policy).Statement : s.Effect == "Allow"])
+    error_message = "Without plan_deny_data_reads the plan policy must hold no deny, so existing plans keep working."
+  }
+}
+
+run "plan_role_is_denied_stored_data" {
+  command = apply
+
+  variables {
+    enable_plan_role     = true
+    plan_deny_data_reads = true
+    plan_denied_actions  = ["lambda:GetFunction"]
+  }
+
+  assert {
+    condition = {
+      for s in jsondecode(aws_iam_role_policy.plan[0].policy).Statement : s.Sid => s.Resource if s.Effect == "Deny"
+      } == {
+      NoOtherSecretValues    = ["*"]
+      NoOtherParameterValues = ["*"]
+      NoDirectDecrypt        = ["*"]
+      NoOtherObjects         = ["*"]
+      NoObjectVersions       = ["*"]
+      NoOtherTableItems      = ["*"]
+      NoRuntimeData          = ["*"]
+    }
+    error_message = "Without named exceptions every deny must cover all resources."
+  }
+
+  assert {
+    condition = length(setsubtract(
+      ["rds:DownloadDBLogFilePortion", "rds:DownloadCompleteDBLogFile", "sqs:ReceiveMessage", "logs:GetLogEvents", "dynamodb:Scan", "dynamodb:SearchVectors", "ssm:GetCommandInvocation", "ssm:GetAutomationExecution", "ssm:DescribeAutomationExecutions", "ssm:DescribeAutomationStepExecutions", "lambda:GetFunction"],
+      one([for s in jsondecode(aws_iam_role_policy.plan[0].policy).Statement : s.Action if s.Sid == "NoRuntimeData"]),
+    )) == 0
+    error_message = "Database logs, queued messages, log events, table scans, vector searches, command and automation output and plan_denied_actions must be denied."
+  }
+
+  assert {
+    condition     = !strcontains(aws_iam_role_policy.plan[0].policy, "dynamodb:ReadDataForReplication")
+    error_message = "DescribeTable needs dynamodb:ReadDataForReplication on a global table, so a deny would break its plan."
+  }
+
+  assert {
+    condition = {
+      for s in jsondecode(aws_iam_role_policy.plan[0].policy).Statement : s.Sid => s.Condition if contains(s.Action, "kms:Decrypt")
+      } == {
+      NoOtherParameterValues = { StringLike = { "kms:ViaService" = "ssm.*.amazonaws.com" } }
+      NoDirectDecrypt        = { Null = { "kms:ViaService" = "true" } }
+    }
+    error_message = "The decrypt denies must cover SSM and direct calls only. A deny through S3 or Secrets Manager would block the state and the named secrets."
+  }
+}
+
+run "plan_role_reads_only_the_named_data" {
+  command = apply
+
+  variables {
+    enable_plan_role            = true
+    plan_deny_data_reads        = true
+    terraform_state_bucket_arns = ["arn:aws:s3:::example-terraform-state"]
+    terraform_lock_table_arns   = ["arn:aws:dynamodb:eu-west-1:123456789012:table/example-terraform-lock"]
+    plan_state_object_arns      = ["arn:aws:s3:::example-terraform-state/infrastructure"]
+    plan_object_arns            = ["arn:aws:s3:::example-config/app.json"]
+    plan_secret_arns            = ["arn:aws:secretsmanager:eu-west-1:123456789012:secret:example-AbCdEf"]
+    plan_ssm_parameter_arns     = ["arn:aws:ssm:eu-west-1:123456789012:parameter/example"]
+  }
+
+  assert {
+    condition = {
+      for s in jsondecode(aws_iam_role_policy.plan[0].policy).Statement : s.Sid => s.NotResource if can(s.NotResource)
+      } == {
+      NoOtherSecretValues = ["arn:aws:secretsmanager:eu-west-1:123456789012:secret:example-AbCdEf"]
+      NoOtherObjects = [
+        "arn:aws:s3:::example-terraform-state/infrastructure",
+        "arn:aws:s3:::example-terraform-state/infrastructure.tflock",
+        "arn:aws:s3:::example-config/app.json",
+      ]
+      NoOtherTableItems = ["arn:aws:dynamodb:eu-west-1:123456789012:table/example-terraform-lock"]
+    }
+    error_message = "The denies must spare exactly the named state, lock, object, secret and table, or the plan fails."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_iam_role_policy.plan[0].policy).Statement : s.Condition.StringNotLike if s.Sid == "NoOtherParameterValues"
+    ]) == { "kms:EncryptionContext:PARAMETER_ARN" = ["arn:aws:ssm:eu-west-1:123456789012:parameter/example"] }
+    error_message = "The named SecureString parameters must stay readable."
+  }
+
+  assert {
+    condition = {
+      for s in jsondecode(aws_iam_role_policy.plan[0].policy).Statement : s.Sid => s.Resource if contains(["StateRead", "StateLockFile"], s.Sid)
+      } == {
+      StateRead     = ["arn:aws:s3:::example-terraform-state/infrastructure"]
+      StateLockFile = ["arn:aws:s3:::example-terraform-state/infrastructure.tflock"]
+    }
+    error_message = "plan_state_object_arns must also narrow the state read and the lock write."
+  }
+}
+
+run "rejects_an_empty_state_object_list" {
+  command = plan
+
+  variables {
+    plan_state_object_arns = []
+  }
+
+  expect_failures = [var.plan_state_object_arns]
+}
