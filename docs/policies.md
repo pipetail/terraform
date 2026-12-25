@@ -53,4 +53,4 @@ resource "aws_cloudwatch_log_group" "example" {
 
 ## Detection is out of scope
 
-The examples cover the logging layer: CloudTrail, VPC flow logs, ALB access logs, RDS log exports, and KMS-encrypted log groups with retention. They do not set up GuardDuty, AWS Config or Security Hub. Those services are priced on volume, and the right setting depends on the account. Anything built from these examples should add detection sized for the account it runs in.
+The examples cover the logging layer: CloudTrail, VPC flow logs, ALB access logs, RDS log exports, and KMS-encrypted log groups with retention. They do not set up GuardDuty, AWS Config or Security Hub. Those services are priced on volume, and the right setting depends on the account. Anything built from these examples should add detection sized for the account it runs in. The [aws-account-baseline](../modules/aws-account-baseline) module sets up GuardDuty and lists the price of each feature.
