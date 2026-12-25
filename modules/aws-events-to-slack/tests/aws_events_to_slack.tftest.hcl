@@ -457,7 +457,7 @@ run "regional_checks_follow_configured_regions" {
 
   assert {
     condition = [for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Action if s.Resource == "*"] == [
-      ["acm:ListCertificates", "eks:ListClusters", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances", "rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters", "elasticache:DescribeUpdateActions"],
+      ["acm:ListCertificates", "eks:ListClusters", "eks:DescribeClusterVersions", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances", "rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters", "rds:DescribeDBInstances", "rds:DescribeDBMajorEngineVersions", "elasticache:DescribeUpdateActions"],
       ["iam:ListUsers"]
     ]
     error_message = "Only the unfiltered inventory calls may use a wildcard."

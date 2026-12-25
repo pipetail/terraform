@@ -1,6 +1,17 @@
-import { RDSClient, DescribeDBClustersCommand } from "@aws-sdk/client-rds";
+import {
+  RDSClient,
+  DescribeDBClustersCommand,
+  DescribeDBInstancesCommand,
+  DescribeDBMajorEngineVersionsCommand,
+} from "@aws-sdk/client-rds";
 import { ElastiCacheClient, DescribeCacheClustersCommand } from "@aws-sdk/client-elasticache";
-import { ENGINE_EOL_DATES, EOL_WARNING_MONTHS, EOL_URGENT_MONTHS, AWS_ACCOUNT_NAME } from "../config.mjs";
+import { ELASTICACHE_SUPPORT_DATES, AWS_ACCOUNT_NAME } from "../config.mjs";
+import { groupedFindings, statusText, supportStatus } from "../support-status.mjs";
+
+const STANDARD_SUPPORT = "open-source-rds-standard-support";
+const EXTENDED_SUPPORT = "open-source-rds-extended-support";
+const EXTENDED_SUPPORT_DISABLED = "open-source-rds-extended-support-disabled";
+const ENGINES_WITH_PUBLISHED_DATES = new Set(["mysql", "mariadb", "postgres", "aurora-mysql", "aurora-postgresql"]);
 
 export async function check(regions) {
   const now = new Date();
@@ -22,132 +33,95 @@ export async function check(regions) {
   return warnings;
 }
 
-async function getRdsEolWarnings(region, now) {
-  const warnings = [];
-  const client = new RDSClient({ region });
+async function listAll(client, Command, key) {
+  const items = [];
   let marker;
-
   do {
-    const response = await client.send(new DescribeDBClustersCommand({ Marker: marker }));
-    for (const cluster of response.DBClusters || []) {
-      const engine = cluster.Engine;
-      const engineMap = ENGINE_EOL_DATES[engine];
-      if (!engineMap) continue;
-
-      const majorVersion = cluster.EngineVersion?.split(".")[0];
-      const eolEntry = engineMap[majorVersion];
-      if (!eolEntry) continue;
-
-      const result = checkEolDate(eolEntry, now);
-      if (!result) continue;
-
-      warnings.push({
-        name: cluster.DBClusterIdentifier,
-        engine,
-        version: cluster.EngineVersion,
-        region,
-        ...result,
-        successor: eolEntry.successor,
-        eolDate: eolEntry.eol,
-      });
-    }
+    const response = await client.send(new Command({ Marker: marker }));
+    items.push(...(response[key] || []));
     marker = response.Marker;
   } while (marker);
+  return items;
+}
 
-  return warnings;
+async function getRdsEolWarnings(region, now) {
+  const client = new RDSClient({ region });
+
+  const clusters = await listAll(client, DescribeDBClustersCommand, "DBClusters");
+  const instances = await listAll(client, DescribeDBInstancesCommand, "DBInstances");
+
+  const databases = [
+    ...clusters.map((c) => ({ ...c, name: c.DBClusterIdentifier })),
+    ...instances.filter((i) => !i.DBClusterIdentifier).map((i) => ({ ...i, name: i.DBInstanceIdentifier })),
+  ];
+  if (databases.length === 0) return [];
+
+  const majorVersions = await listAll(client, DescribeDBMajorEngineVersionsCommand, "DBMajorEngineVersions");
+
+  return databases.flatMap((db) => {
+    const { standardEnd, extendedEnd } = rdsSupportDates(db, majorVersions);
+    if (!standardEnd) {
+      if (!ENGINES_WITH_PUBLISHED_DATES.has(db.Engine)) return [];
+      return [{ checkError: true, region, message: `AWS returned no support dates for ${db.Engine} ${db.EngineVersion} of ${db.name}` }];
+    }
+
+    const extendedSupport = Boolean(extendedEnd) && db.EngineLifecycleSupport !== EXTENDED_SUPPORT_DISABLED;
+    const status = supportStatus({ standardEnd, extendedEnd: extendedSupport ? extendedEnd : undefined }, now);
+    if (!status) return [];
+    return [{
+      name: db.name,
+      engine: db.Engine,
+      version: db.EngineVersion,
+      region,
+      extendedSupport,
+      ...status,
+    }];
+  });
+}
+
+function rdsSupportDates({ Engine, EngineVersion = "" }, majorVersions) {
+  const lifecycles = majorVersions
+    .filter((v) => v.Engine === Engine && `${EngineVersion}.`.startsWith(`${v.MajorEngineVersion}.`))
+    .flatMap((v) => v.SupportedEngineLifecycles || []);
+  const endOf = (name) => lifecycles.find((l) => l.LifecycleSupportName === name)?.LifecycleSupportEndDate;
+
+  return { standardEnd: endOf(STANDARD_SUPPORT), extendedEnd: endOf(EXTENDED_SUPPORT) };
 }
 
 async function getElasticacheEolWarnings(region, now) {
-  const warnings = [];
   const client = new ElastiCacheClient({ region });
+  const caches = await listAll(client, DescribeCacheClustersCommand, "CacheClusters");
   const seen = new Set();
-  let marker;
 
-  do {
-    const response = await client.send(new DescribeCacheClustersCommand({ Marker: marker }));
-    for (const cluster of response.CacheClusters || []) {
-      const groupId = cluster.ReplicationGroupId || cluster.CacheClusterId;
-      if (seen.has(groupId)) continue;
-      seen.add(groupId);
+  return caches.flatMap((cache) => {
+    const name = cache.ReplicationGroupId || cache.CacheClusterId;
+    if (seen.has(name)) return [];
+    seen.add(name);
 
-      const engineMap = ENGINE_EOL_DATES[cluster.Engine];
-      if (!engineMap) continue;
-
-      const version = cluster.EngineVersion;
-      const majorMinor = version?.split(".").slice(0, 2).join(".");
-      const eolEntry = engineMap[majorMinor];
-      if (!eolEntry) continue;
-
-      const result = checkEolDate(eolEntry, now);
-      if (!result) continue;
-
-      warnings.push({
-        name: groupId,
-        engine: cluster.Engine,
-        version,
-        region,
-        ...result,
-        successor: eolEntry.successor,
-        eolDate: eolEntry.eol,
-      });
-    }
-    marker = response.Marker;
-  } while (marker);
-
-  return warnings;
+    const major = cache.EngineVersion?.split(".")[0];
+    const status = supportStatus(ELASTICACHE_SUPPORT_DATES[cache.Engine]?.[major] || {}, now);
+    if (!status) return [];
+    return [{ name, engine: cache.Engine, version: cache.EngineVersion, region, extendedSupport: true, ...status }];
+  });
 }
 
-function checkEolDate(eolEntry, now) {
-  const eolDate = new Date(eolEntry.eol + "T00:00:00Z");
-  const diffMs = eolDate - now;
-  const monthsRemaining = diffMs / (1000 * 60 * 60 * 24 * 30.44);
-
-  if (monthsRemaining < 0) {
-    return { severity: "expired", monthsRemaining: Math.round(monthsRemaining) };
-  }
-  if (monthsRemaining <= EOL_URGENT_MONTHS) {
-    return { severity: "urgent", monthsRemaining: Math.round(monthsRemaining) };
-  }
-  if (monthsRemaining <= EOL_WARNING_MONTHS) {
-    return { severity: "warning", monthsRemaining: Math.round(monthsRemaining) };
-  }
-  return null;
+function nextStep({ phase, extendedSupport }) {
+  if (phase === "standard" && extendedSupport) return "Upgrade the major version before this date. After it AWS charges extended support.";
+  if (phase === "extended" && extendedSupport) return "AWS charges extended support. Upgrade the major version to stop the charge.";
+  return "Upgrade the major version, or AWS upgrades it by itself.";
 }
 
 export function summarize(warnings) {
-  return warnings.filter((w) => !w.checkError).map((w) => {
-    const status = w.severity === "expired" ? "EXPIRED" : `${w.monthsRemaining} month(s) remaining`;
-    return `${w.name} ${w.engine} ${w.version} (${w.region}): EOL ${w.eolDate}, ${status}, upgrade to ${w.successor}`;
-  });
+  return warnings.filter((w) => !w.checkError).map((w) => `${w.name} ${w.engine} ${w.version} (${w.region}): ${statusText(w)}`);
 }
 
 export function format(warnings) {
   const errors = warnings.filter((w) => w.checkError);
   warnings = warnings.filter((w) => !w.checkError);
 
-  const urgent = warnings.filter((w) => w.severity === "expired" || w.severity === "urgent");
-  const info = warnings.filter((w) => w.severity === "warning");
+  let text = `:warning: Engine version support report\n\n${warnings.length} engine(s) near or past the end of standard support:\n`;
 
-  let text = `:warning: Engine End-of-Life Report\n\n${warnings.length} engine(s) approaching or past EOL:\n`;
-
-  if (urgent.length > 0) {
-    text += `\n:rotating_light: *Urgent* (≤${EOL_URGENT_MONTHS} months or expired):\n`;
-    for (const w of urgent) {
-      const status = w.severity === "expired" ? "*EXPIRED*" : `${w.monthsRemaining} month(s) remaining`;
-      text += `\n* \`${w.name}\` — ${w.engine} ${w.version} (${w.region})`;
-      text += `\n  EOL: ${w.eolDate} — ${status}`;
-      text += `\n  Upgrade to: ${w.successor}`;
-    }
-  }
-
-  if (info.length > 0) {
-    text += `\n\n:large_yellow_circle: *Upcoming* (≤${EOL_WARNING_MONTHS} months):\n`;
-    for (const w of info) {
-      text += `\n* \`${w.name}\` — ${w.engine} ${w.version} (${w.region})`;
-      text += `\n  EOL: ${w.eolDate} — ${w.monthsRemaining} month(s) remaining`;
-      text += `\n  Upgrade to: ${w.successor}`;
-    }
-  }
+  text += groupedFindings(warnings, (w) => `* \`${w.name}\`: ${w.engine} ${w.version} (${w.region}), ${statusText(w)}\n  ${nextStep(w)}`);
 
   if (errors.length > 0) {
     text += `\n\n:x: *Check errors:*\n`;
@@ -159,7 +133,7 @@ export function format(warnings) {
   text += `\n\nAccount: ${AWS_ACCOUNT_NAME || "Unknown"}`;
 
   return {
-    text: `:warning: Engine EOL Report - ${warnings.length} warning(s)`,
+    text: `:warning: Engine version support: ${warnings.length} warning(s)`,
     blocks: [
       {
         type: "section",

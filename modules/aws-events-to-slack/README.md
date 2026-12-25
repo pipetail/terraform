@@ -4,8 +4,8 @@ Forwards AWS events, maintenance alerts, and budget notifications to Slack via a
 Node.js Lambda. The module wires up the Lambda and its event sources:
 
 - **AWS Health** events (EventBridge), with configurable category filtering.
-- **Daily scheduled check** for pending maintenance, engine/EKS EOL, expiring certificates,
-  stale AMIs/snapshots, old IAM access keys, and unused savings plans.
+- **Daily scheduled check** for pending maintenance, engine and EKS versions near the end of support,
+  expiring certificates, stale AMIs/snapshots, old IAM access keys, and unused savings plans.
 - **Budget & cost-anomaly** alerts (SNS + Cost Explorer anomaly monitor).
 - **CloudTrail** security API calls and console logins (optional).
 - **RDS** event notifications (optional).
@@ -22,9 +22,9 @@ the only artifact a consumer needs to track.
 
 ```hcl
 module "aws_events_to_slack" {
-  source = "github.com/pipetail/terraform//modules/aws-events-to-slack?ref=aws-events-to-slack-v2.2.0"
+  source = "github.com/pipetail/terraform//modules/aws-events-to-slack?ref=aws-events-to-slack-v2.2.1"
 
-  lambda_version           = "2.2.0"
+  lambda_version           = "2.2.1"
   account_name             = "my-account"
   regions                  = "eu-west-1"
   slack_channel            = "#aws-health"
@@ -86,6 +86,20 @@ The rule sees data calls only in the region of the module. IAM calls also need
 `cloudtrail_forward_regions`. Every matching call is reported, whoever makes it, so an apply that
 changes such a resource sends messages too, and so can a tool that deletes old snapshots on a
 schedule.
+
+## Version support dates
+
+The daily check reads the support dates of EKS versions and of RDS and Aurora major versions from
+AWS and warns 6 months before standard support ends. After that date AWS charges extended support,
+or upgrades by itself if extended support is off for the resource or, as for MariaDB, does not exist.
+In EU (Ireland) extended support adds 0.50 USD an hour per EKS cluster and 0.112 USD per vCPU-hour
+for PostgreSQL in the first two years.
+
+A version with more than 3 months left, or one in extended support, is reported on Mondays. In the
+last 3 months of either phase, and after support has ended, it is reported on every run.
+
+ElastiCache has no API for these dates, so the Lambda carries the
+[published schedule](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/extended-support-versions.html).
 
 ## Slack credentials
 

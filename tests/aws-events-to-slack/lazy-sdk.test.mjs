@@ -8,7 +8,7 @@ import { registerHooks } from "node:module";
 // @aws-sdk/client-* import resolves to a stub and is recorded, so the test can
 // tell which events load the SDK.
 const SDK_EXPORTS = {
-  "@aws-sdk/client-rds": ["RDSClient", "DescribePendingMaintenanceActionsCommand", "DescribeDBClustersCommand"],
+  "@aws-sdk/client-rds": ["RDSClient", "DescribePendingMaintenanceActionsCommand", "DescribeDBClustersCommand", "DescribeDBInstancesCommand", "DescribeDBMajorEngineVersionsCommand"],
   "@aws-sdk/client-elasticache": [
     "ElastiCacheClient",
     "DescribeUpdateActionsCommand",
@@ -22,7 +22,7 @@ const SDK_EXPORTS = {
     "DescribeImagesCommand",
     "DescribeInstancesCommand",
   ],
-  "@aws-sdk/client-eks": ["EKSClient", "ListClustersCommand", "DescribeClusterCommand"],
+  "@aws-sdk/client-eks": ["EKSClient", "ListClustersCommand", "DescribeClusterCommand", "DescribeClusterVersionsCommand"],
   "@aws-sdk/client-acm": ["ACMClient", "ListCertificatesCommand", "DescribeCertificateCommand"],
   "@aws-sdk/client-iam": ["IAMClient", "ListUsersCommand", "ListAccessKeysCommand"],
   "@aws-sdk/client-savingsplans": ["SavingsplansClient", "DescribeSavingsPlansCommand"],

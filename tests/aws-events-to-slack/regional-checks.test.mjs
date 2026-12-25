@@ -5,7 +5,7 @@ import { registerHooks } from "node:module";
 // The Lambda runtime provides the AWS SDK, so it is not installed here. Each
 // @aws-sdk/client-* import resolves to a stub whose send() calls __fakeAwsSend.
 const SDK_EXPORTS = {
-  "@aws-sdk/client-rds": ["RDSClient", "DescribePendingMaintenanceActionsCommand", "DescribeDBClustersCommand"],
+  "@aws-sdk/client-rds": ["RDSClient", "DescribePendingMaintenanceActionsCommand", "DescribeDBClustersCommand", "DescribeDBInstancesCommand", "DescribeDBMajorEngineVersionsCommand"],
   "@aws-sdk/client-elasticache": [
     "ElastiCacheClient",
     "DescribeUpdateActionsCommand",
@@ -19,7 +19,7 @@ const SDK_EXPORTS = {
     "DescribeImagesCommand",
     "DescribeInstancesCommand",
   ],
-  "@aws-sdk/client-eks": ["EKSClient", "ListClustersCommand", "DescribeClusterCommand"],
+  "@aws-sdk/client-eks": ["EKSClient", "ListClustersCommand", "DescribeClusterCommand", "DescribeClusterVersionsCommand"],
 };
 
 function stubSource(pkg) {
@@ -61,6 +61,16 @@ const RESPONSES = {
   DescribeDBClustersCommand: {
     DBClusters: [{ DBClusterIdentifier: "app-aurora", Engine: "aurora-postgresql", EngineVersion: "13.9" }],
   },
+  DescribeDBInstancesCommand: { DBInstances: [] },
+  DescribeDBMajorEngineVersionsCommand: {
+    DBMajorEngineVersions: [{
+      Engine: "aurora-postgresql",
+      MajorEngineVersion: "13",
+      SupportedEngineLifecycles: [
+        { LifecycleSupportName: "open-source-rds-standard-support", LifecycleSupportEndDate: new Date("2020-02-28T23:59:59Z") },
+      ],
+    }],
+  },
   DescribeCacheClustersCommand: {
     CacheClusters: [{ CacheClusterId: "app-cache-001", ReplicationGroupId: "app-cache", Engine: "redis", EngineVersion: "4.0.10" }],
   },
@@ -89,6 +99,9 @@ const RESPONSES = {
   DescribeInstancesCommand: { Reservations: [] },
   ListClustersCommand: { clusters: ["app-eks"] },
   DescribeClusterCommand: { cluster: { name: "app-eks", version: "1.27" } },
+  DescribeClusterVersionsCommand: {
+    clusterVersions: [{ clusterVersion: "1.27", endOfStandardSupportDate: new Date("2020-07-24T00:00:00Z") }],
+  },
 };
 
 globalThis.__fakeAwsSend = async (region, commandName) => {

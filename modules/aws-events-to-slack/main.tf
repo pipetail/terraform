@@ -175,7 +175,7 @@ resource "aws_iam_role_policy" "lambda" {
         {
           Sid       = "RegionalInventory"
           Effect    = "Allow"
-          Action    = ["acm:ListCertificates", "eks:ListClusters", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances", "rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters", "elasticache:DescribeUpdateActions"]
+          Action    = ["acm:ListCertificates", "eks:ListClusters", "eks:DescribeClusterVersions", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances", "rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters", "rds:DescribeDBInstances", "rds:DescribeDBMajorEngineVersions", "elasticache:DescribeUpdateActions"]
           Resource  = "*"
           Condition = local.region_condition
         },

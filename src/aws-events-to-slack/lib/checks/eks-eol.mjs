@@ -1,5 +1,6 @@
-import { EKSClient, ListClustersCommand, DescribeClusterCommand } from "@aws-sdk/client-eks";
-import { EKS_EOL_DATES, EOL_WARNING_MONTHS, EOL_URGENT_MONTHS, AWS_ACCOUNT_NAME } from "../config.mjs";
+import { EKSClient, ListClustersCommand, DescribeClusterCommand, DescribeClusterVersionsCommand } from "@aws-sdk/client-eks";
+import { AWS_ACCOUNT_NAME } from "../config.mjs";
+import { groupedFindings, statusText, supportStatus } from "../support-status.mjs";
 
 export async function check(regions) {
   const now = new Date();
@@ -8,33 +9,33 @@ export async function check(regions) {
   for (const region of regions) {
     try {
       const client = new EKSClient({ region });
-      let nextToken;
+      const clusters = await listClusters(client);
+      if (clusters.length === 0) continue;
 
-      do {
-        const listResponse = await client.send(new ListClustersCommand({ nextToken }));
-        for (const clusterName of listResponse.clusters || []) {
-          const descResponse = await client.send(new DescribeClusterCommand({ name: clusterName }));
-          const cluster = descResponse.cluster;
-          if (!cluster) continue;
+      const supportDates = await listSupportDates(client);
 
-          const version = cluster.version;
-          const eolEntry = EKS_EOL_DATES[version];
-          if (!eolEntry) continue;
+      for (const clusterName of clusters) {
+        const { cluster } = await client.send(new DescribeClusterCommand({ name: clusterName }));
+        if (!cluster) continue;
 
-          const result = checkEolDate(eolEntry, now);
-          if (!result) continue;
-
-          warnings.push({
-            name: clusterName,
-            version,
-            region,
-            ...result,
-            successor: eolEntry.successor,
-            eolDate: eolEntry.eol,
-          });
+        const dates = supportDates.get(cluster.version);
+        if (!dates?.standardEnd) {
+          warnings.push({ checkError: true, region, message: `AWS returned no support dates for EKS ${cluster.version} of ${clusterName}` });
+          continue;
         }
-        nextToken = listResponse.nextToken;
-      } while (nextToken);
+
+        const extendedSupport = cluster.upgradePolicy?.supportType !== "STANDARD";
+        const status = supportStatus(extendedSupport ? dates : { standardEnd: dates.standardEnd }, now);
+        if (!status) continue;
+
+        warnings.push({
+          name: clusterName,
+          version: cluster.version,
+          region,
+          extendedSupport,
+          ...status,
+        });
+      }
     } catch (error) {
       console.error(`Failed to fetch EKS EOL in ${region}:`, error);
       warnings.push({ checkError: true, region, message: error.message });
@@ -44,57 +45,50 @@ export async function check(regions) {
   return warnings;
 }
 
-function checkEolDate(eolEntry, now) {
-  const eolDate = new Date(eolEntry.eol + "T00:00:00Z");
-  const diffMs = eolDate - now;
-  const monthsRemaining = diffMs / (1000 * 60 * 60 * 24 * 30.44);
+async function listClusters(client) {
+  const clusters = [];
+  let nextToken;
+  do {
+    const response = await client.send(new ListClustersCommand({ nextToken }));
+    clusters.push(...(response.clusters || []));
+    nextToken = response.nextToken;
+  } while (nextToken);
+  return clusters;
+}
 
-  if (monthsRemaining < 0) {
-    return { severity: "expired", monthsRemaining: Math.round(monthsRemaining) };
-  }
-  if (monthsRemaining <= EOL_URGENT_MONTHS) {
-    return { severity: "urgent", monthsRemaining: Math.round(monthsRemaining) };
-  }
-  if (monthsRemaining <= EOL_WARNING_MONTHS) {
-    return { severity: "warning", monthsRemaining: Math.round(monthsRemaining) };
-  }
-  return null;
+async function listSupportDates(client) {
+  const dates = new Map();
+  let nextToken;
+  do {
+    const response = await client.send(new DescribeClusterVersionsCommand({ includeAll: true, nextToken }));
+    for (const version of response.clusterVersions || []) {
+      dates.set(version.clusterVersion, {
+        standardEnd: version.endOfStandardSupportDate,
+        extendedEnd: version.endOfExtendedSupportDate,
+      });
+    }
+    nextToken = response.nextToken;
+  } while (nextToken);
+  return dates;
+}
+
+function nextStep({ phase, extendedSupport }) {
+  if (phase === "standard" && extendedSupport) return "Upgrade before this date. After it AWS charges extended support for every cluster hour.";
+  if (phase === "extended") return "AWS charges extended support for every cluster hour. Upgrade to stop the charge.";
+  return "Upgrade the cluster, or AWS upgrades the control plane by itself.";
 }
 
 export function summarize(warnings) {
-  return warnings.filter((w) => !w.checkError).map((w) => {
-    const status = w.severity === "expired" ? "EXPIRED" : `${w.monthsRemaining} month(s) remaining`;
-    return `${w.name} EKS ${w.version} (${w.region}): EOL ${w.eolDate}, ${status}, upgrade to ${w.successor}`;
-  });
+  return warnings.filter((w) => !w.checkError).map((w) => `${w.name} EKS ${w.version} (${w.region}): ${statusText(w)}`);
 }
 
 export function format(warnings) {
   const errors = warnings.filter((w) => w.checkError);
   warnings = warnings.filter((w) => !w.checkError);
 
-  const urgent = warnings.filter((w) => w.severity === "expired" || w.severity === "urgent");
-  const info = warnings.filter((w) => w.severity === "warning");
+  let text = `:wheel_of_dharma: EKS version support report\n\n${warnings.length} cluster(s) near or past the end of standard support:\n`;
 
-  let text = `:wheel_of_dharma: EKS Version EOL Report\n\n${warnings.length} cluster(s) approaching or past EOL:\n`;
-
-  if (urgent.length > 0) {
-    text += `\n:rotating_light: *Urgent* (≤${EOL_URGENT_MONTHS} months or expired):\n`;
-    for (const w of urgent) {
-      const status = w.severity === "expired" ? "*EXPIRED*" : `${w.monthsRemaining} month(s) remaining`;
-      text += `\n* \`${w.name}\` — EKS ${w.version} (${w.region})`;
-      text += `\n  EOL: ${w.eolDate} — ${status}`;
-      text += `\n  Upgrade to: ${w.successor}`;
-    }
-  }
-
-  if (info.length > 0) {
-    text += `\n\n:large_yellow_circle: *Upcoming* (≤${EOL_WARNING_MONTHS} months):\n`;
-    for (const w of info) {
-      text += `\n* \`${w.name}\` — EKS ${w.version} (${w.region})`;
-      text += `\n  EOL: ${w.eolDate} — ${w.monthsRemaining} month(s) remaining`;
-      text += `\n  Upgrade to: ${w.successor}`;
-    }
-  }
+  text += groupedFindings(warnings, (w) => `* \`${w.name}\`: EKS ${w.version} (${w.region}), ${statusText(w)}\n  ${nextStep(w)}`);
 
   if (errors.length > 0) {
     text += `\n\n:x: *Check errors:*\n`;
@@ -106,7 +100,7 @@ export function format(warnings) {
   text += `\n\nAccount: ${AWS_ACCOUNT_NAME || "Unknown"}`;
 
   return {
-    text: `:wheel_of_dharma: EKS EOL Report - ${warnings.length} warning(s)`,
+    text: `:wheel_of_dharma: EKS version support: ${warnings.length} warning(s)`,
     blocks: [
       {
         type: "section",
