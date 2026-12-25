@@ -175,7 +175,7 @@ resource "aws_iam_role_policy" "lambda" {
         {
           Sid       = "RegionalInventory"
           Effect    = "Allow"
-          Action    = ["acm:ListCertificates", "eks:ListClusters", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances", "rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters", "elasticache:DescribeUpdateActions"]
+          Action    = ["acm:ListCertificates", "eks:ListClusters", "eks:DescribeClusterVersions", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances", "rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters", "rds:DescribeDBInstances", "rds:DescribeDBMajorEngineVersions", "elasticache:DescribeUpdateActions"]
           Resource  = "*"
           Condition = local.region_condition
         },
@@ -340,6 +340,42 @@ resource "aws_lambda_permission" "eventbridge_health" {
   principal     = "events.amazonaws.com"
   statement_id  = "AllowHealthEventBridge"
   source_arn    = aws_cloudwatch_event_rule.health_events.arn
+}
+
+resource "aws_cloudwatch_event_rule" "backup_failures" {
+  count       = var.backup_failures_enabled ? 1 : 0
+  name        = "${local.name}-backup-failures"
+  description = "Capture AWS Backup jobs that made no recovery point"
+
+  event_pattern = jsonencode({
+    source      = ["aws.backup"]
+    detail-type = ["Backup Job State Change", "Copy Job State Change"]
+    detail = {
+      state = ["FAILED", "ABORTED", "EXPIRED"]
+    }
+  })
+
+  lifecycle {
+    precondition {
+      condition     = tonumber(split(".", var.lambda_version)[1]) >= 3
+      error_message = "backup_failures_enabled needs lambda_version 2.3.0 or newer. An older package drops the events."
+    }
+  }
+}
+
+resource "aws_cloudwatch_event_target" "backup_failures" {
+  count = var.backup_failures_enabled ? 1 : 0
+  rule  = aws_cloudwatch_event_rule.backup_failures[0].name
+  arn   = aws_lambda_function.this.arn
+}
+
+resource "aws_lambda_permission" "eventbridge_backup_failures" {
+  count         = var.backup_failures_enabled ? 1 : 0
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.this.function_name
+  principal     = "events.amazonaws.com"
+  statement_id  = "AllowBackupFailuresEventBridge"
+  source_arn    = aws_cloudwatch_event_rule.backup_failures[0].arn
 }
 
 resource "aws_kms_key" "notifications" {

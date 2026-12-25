@@ -619,6 +619,9 @@ function getEventCategory(eventMessage) {
   if (message.includes("failure") || message.includes("failed") || message.includes("error")) {
     return EVENT_CATEGORIES.failure;
   }
+  if (/storage-full|maximum storage threshold|storage.*(exhausted|\blow\b|unable to scale)/.test(message)) {
+    return EVENT_CATEGORIES.failure;
+  }
   if (message.includes("maintenance") || message.includes("patching") || message.includes("upgrade")) {
     return EVENT_CATEGORIES.maintenance;
   }

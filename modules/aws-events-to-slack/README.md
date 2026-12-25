@@ -4,11 +4,12 @@ Forwards AWS events, maintenance alerts, and budget notifications to Slack via a
 Node.js Lambda. The module wires up the Lambda and its event sources:
 
 - **AWS Health** events (EventBridge), with configurable category filtering.
-- **Daily scheduled check** for pending maintenance, engine/EKS EOL, expiring certificates,
-  stale AMIs/snapshots, old IAM access keys, and unused savings plans.
+- **Daily scheduled check** for pending maintenance, engine and EKS versions near the end of support,
+  expiring certificates, stale AMIs/snapshots, old IAM access keys, and unused savings plans.
 - **Budget & cost-anomaly** alerts (SNS + Cost Explorer anomaly monitor).
 - **CloudTrail** security API calls and console logins (optional).
 - **RDS** event notifications (optional).
+- **AWS Backup** jobs that failed, were aborted or expired (optional).
 - A **CloudWatch error alarm** on the Lambda, delivered to SNS email subscribers.
 
 ## Lambda distribution
@@ -22,9 +23,9 @@ the only artifact a consumer needs to track.
 
 ```hcl
 module "aws_events_to_slack" {
-  source = "github.com/pipetail/terraform//modules/aws-events-to-slack?ref=aws-events-to-slack-v2.2.0"
+  source = "github.com/pipetail/terraform//modules/aws-events-to-slack?ref=aws-events-to-slack-v2.3.0"
 
-  lambda_version           = "2.2.0"
+  lambda_version           = "2.3.0"
   account_name             = "my-account"
   regions                  = "eu-west-1"
   slack_channel            = "#aws-health"
@@ -87,6 +88,38 @@ The rule sees data calls only in the region of the module. IAM calls also need
 changes such a resource sends messages too, and so can a tool that deletes old snapshots on a
 schedule.
 
+## AWS Backup failures
+
+`backup_failures_enabled = true` posts every backup and copy job of the region that ended without a
+recovery point. A plan that starts no job at all sends no event, so this does not replace a check of
+the age of the newest recovery point.
+
+## Version support dates
+
+The daily check reads the support dates of EKS versions and of RDS and Aurora major versions from
+AWS and warns 6 months before standard support ends. After that date AWS charges extended support,
+or upgrades by itself if extended support is off for the resource or, as for MariaDB, does not
+exist. In EU (Ireland) extended support adds 0.50 USD an hour per EKS cluster
+([price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEKS/current/eu-west-1/index.json))
+and 0.112 USD per vCPU-hour for PostgreSQL in the first two years
+([price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/eu-west-1/index.json)).
+
+| What | Reported |
+|---|---|
+| Standard or extended support ends in more than 14 days | Mondays |
+| Standard or extended support ends within 14 days | every run |
+| Support has ended | Mondays |
+| Check error: a version without dates, or a refused AWS call | Mondays |
+
+"Mondays" means the runs on a Monday (UTC), so keep one in `daily_check_schedule`. After a
+deploy on another day Slack shows only what ends within 14 days until the next Monday. On the other
+days the log of the Lambda gives the number of check errors.
+
+ElastiCache has no API for these dates, so the Lambda carries the
+[published schedule](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/extended-support-versions.html).
+Not reported are Redis OSS 7 and Valkey, for which AWS lists no date, and DocumentDB and Neptune,
+which this check does not cover.
+
 ## Slack credentials
 
 `slack_webhook_secret_arn` is the ARN of an externally-managed Secrets Manager secret holding a
@@ -131,12 +164,14 @@ No modules.
 |------|------|
 | [aws_ce_anomaly_monitor.cost](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ce_anomaly_monitor) | resource |
 | [aws_ce_anomaly_subscription.cost](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ce_anomaly_subscription) | resource |
+| [aws_cloudwatch_event_rule.backup_failures](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
 | [aws_cloudwatch_event_rule.cloudtrail_api_calls](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
 | [aws_cloudwatch_event_rule.cloudtrail_console_login](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
 | [aws_cloudwatch_event_rule.cloudtrail_extended_events](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
 | [aws_cloudwatch_event_rule.cloudtrail_forward](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
 | [aws_cloudwatch_event_rule.daily_check](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
 | [aws_cloudwatch_event_rule.health_events](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
+| [aws_cloudwatch_event_target.backup_failures](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_target) | resource |
 | [aws_cloudwatch_event_target.cloudtrail_api_calls](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_target) | resource |
 | [aws_cloudwatch_event_target.cloudtrail_console_login](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_target) | resource |
 | [aws_cloudwatch_event_target.cloudtrail_extended_events](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_target) | resource |
@@ -152,6 +187,7 @@ No modules.
 | [aws_kms_alias.notifications](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_alias) | resource |
 | [aws_kms_key.notifications](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_key) | resource |
 | [aws_lambda_function.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_function) | resource |
+| [aws_lambda_permission.eventbridge_backup_failures](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission) | resource |
 | [aws_lambda_permission.eventbridge_cloudtrail_api](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission) | resource |
 | [aws_lambda_permission.eventbridge_cloudtrail_extended](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission) | resource |
 | [aws_lambda_permission.eventbridge_cloudtrail_login](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission) | resource |
@@ -178,6 +214,7 @@ No modules.
 | <a name="input_access_key_warning_days"></a> [access\_key\_warning\_days](#input\_access\_key\_warning\_days) | Warn when IAM access keys are older than this many days | `number` | `365` | no |
 | <a name="input_account_name"></a> [account\_name](#input\_account\_name) | AWS account name for Slack notifications | `string` | n/a | yes |
 | <a name="input_anomaly_threshold"></a> [anomaly\_threshold](#input\_anomaly\_threshold) | Cost anomaly threshold in USD | `string` | `"50"` | no |
+| <a name="input_backup_failures_enabled"></a> [backup\_failures\_enabled](#input\_backup\_failures\_enabled) | Post AWS Backup jobs and copy jobs that failed, were aborted or expired to Slack. Covers the jobs of the region of this instance. | `bool` | `false` | no |
 | <a name="input_cloudtrail_enabled"></a> [cloudtrail\_enabled](#input\_cloudtrail\_enabled) | Enable CloudTrail security event forwarding via EventBridge | `bool` | `false` | no |
 | <a name="input_cloudtrail_extended_events_enabled"></a> [cloudtrail\_extended\_events\_enabled](#input\_cloudtrail\_extended\_events\_enabled) | Also report CloudTrail calls that change the trust of a role, inline policies, group membership, passwords, MFA devices and identity providers, and calls that weaken KMS keys, databases, snapshots, backups, secrets, buckets and the trail. Terraform's own applies report too. Has no effect without cloudtrail\_enabled. | `bool` | `false` | no |
 | <a name="input_cloudtrail_forward_regions"></a> [cloudtrail\_forward\_regions](#input\_cloudtrail\_forward\_regions) | Regions whose IAM calls and console logins are forwarded to this region, where the rules of cloudtrail\_enabled match them. AWS records IAM calls only in us-east-1 and logins in the region of the sign-in endpoint. Has no effect without cloudtrail\_enabled. | `set(string)` | `[]` | no |

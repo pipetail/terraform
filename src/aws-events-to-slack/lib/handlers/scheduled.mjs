@@ -10,7 +10,7 @@ import * as iamAccessKeys from "../checks/iam-access-keys.mjs";
 import * as ebsResources from "../checks/ebs-resources.mjs";
 import * as amiCleanup from "../checks/ami-cleanup.mjs";
 
-const isUrgentEol = (f) => f.severity === "urgent" || f.severity === "expired";
+const isUrgentEol = (f) => f.severity === "urgent";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const isUrgentElastiCacheUpdate = (f) =>
@@ -64,8 +64,11 @@ export async function handleScheduledCheck() {
     }
 
     let findings = results[i].value;
-    if (activeChecks[i].frequency === "weekly" && !isMonday) {
-      findings = findings.filter(activeChecks[i].dailyIf);
+    const { name, frequency, dailyIf } = activeChecks[i];
+    let heldErrors = 0;
+    if (frequency === "weekly" && !isMonday) {
+      heldErrors = findings.filter((f) => f.checkError && !dailyIf(f)).length;
+      findings = findings.filter(dailyIf);
     }
     if (findings.length > 0) {
       const message = activeChecks[i].module.format(findings);
@@ -76,8 +79,11 @@ export async function handleScheduledCheck() {
         title: `${activeChecks[i].name}: ${findings.length} finding(s)`,
         body: findingsBody(activeChecks[i].module, findings),
       });
-    } else {
-      console.log(`No ${activeChecks[i].name} findings`);
+    } else if (heldErrors === 0) {
+      console.log(`No ${name} findings to report`);
+    }
+    if (heldErrors > 0) {
+      console.log(`${name}: ${heldErrors} check error(s), reported to Slack on Mondays`);
     }
   }
 

@@ -457,7 +457,7 @@ run "regional_checks_follow_configured_regions" {
 
   assert {
     condition = [for s in jsondecode(aws_iam_role_policy.lambda.policy).Statement : s.Action if s.Resource == "*"] == [
-      ["acm:ListCertificates", "eks:ListClusters", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances", "rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters", "elasticache:DescribeUpdateActions"],
+      ["acm:ListCertificates", "eks:ListClusters", "eks:DescribeClusterVersions", "ec2:DescribeVolumes", "ec2:DescribeSnapshots", "ec2:DescribeImages", "ec2:DescribeInstances", "rds:DescribePendingMaintenanceActions", "rds:DescribeDBClusters", "rds:DescribeDBInstances", "rds:DescribeDBMajorEngineVersions", "elasticache:DescribeUpdateActions"],
       ["iam:ListUsers"]
     ]
     error_message = "Only the unfiltered inventory calls may use a wildcard."
@@ -639,4 +639,47 @@ run "reports_no_extended_events_without_cloudtrail" {
     condition     = length(aws_cloudwatch_event_rule.cloudtrail_extended_events) == 0
     error_message = "cloudtrail_enabled must stay the switch for every CloudTrail rule."
   }
+}
+
+run "no_backup_rule_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(aws_cloudwatch_event_rule.backup_failures) == 0
+    error_message = "AWS Backup messages must be opt-in."
+  }
+}
+
+run "backup_failures_reach_the_function" {
+  command = plan
+
+  variables {
+    backup_failures_enabled = true
+    lambda_version          = "2.3.0"
+  }
+
+  assert {
+    condition = jsondecode(aws_cloudwatch_event_rule.backup_failures[0].event_pattern) == {
+      source        = ["aws.backup"]
+      "detail-type" = ["Backup Job State Change", "Copy Job State Change"]
+      detail        = { state = ["FAILED", "ABORTED", "EXPIRED"] }
+    }
+    error_message = "The rule must match only jobs that made no recovery point, or every backup posts a message."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_event_target.backup_failures[0].arn == aws_lambda_function.this.arn && aws_lambda_permission.eventbridge_backup_failures[0].source_arn == aws_cloudwatch_event_rule.backup_failures[0].arn
+    error_message = "The rule must be allowed to invoke the function."
+  }
+}
+
+run "backup_failures_need_a_package_with_the_handler" {
+  command = plan
+
+  variables {
+    backup_failures_enabled = true
+    lambda_version          = "2.2.0"
+  }
+
+  expect_failures = [aws_cloudwatch_event_rule.backup_failures]
 }

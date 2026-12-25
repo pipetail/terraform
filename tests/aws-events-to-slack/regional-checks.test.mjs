@@ -5,7 +5,7 @@ import { registerHooks } from "node:module";
 // The Lambda runtime provides the AWS SDK, so it is not installed here. Each
 // @aws-sdk/client-* import resolves to a stub whose send() calls __fakeAwsSend.
 const SDK_EXPORTS = {
-  "@aws-sdk/client-rds": ["RDSClient", "DescribePendingMaintenanceActionsCommand", "DescribeDBClustersCommand"],
+  "@aws-sdk/client-rds": ["RDSClient", "DescribePendingMaintenanceActionsCommand", "DescribeDBClustersCommand", "DescribeDBInstancesCommand", "DescribeDBMajorEngineVersionsCommand"],
   "@aws-sdk/client-elasticache": [
     "ElastiCacheClient",
     "DescribeUpdateActionsCommand",
@@ -19,7 +19,7 @@ const SDK_EXPORTS = {
     "DescribeImagesCommand",
     "DescribeInstancesCommand",
   ],
-  "@aws-sdk/client-eks": ["EKSClient", "ListClustersCommand", "DescribeClusterCommand"],
+  "@aws-sdk/client-eks": ["EKSClient", "ListClustersCommand", "DescribeClusterCommand", "DescribeClusterVersionsCommand"],
 };
 
 function stubSource(pkg) {
@@ -40,6 +40,7 @@ registerHooks({
   },
 });
 
+await import("./secret-stub.mjs");
 process.env.AWS_ACCOUNT_NAME = "example-account";
 
 const FAILING_REGION = "me-central-1";
@@ -60,6 +61,16 @@ const RESPONSES = {
   },
   DescribeDBClustersCommand: {
     DBClusters: [{ DBClusterIdentifier: "app-aurora", Engine: "aurora-postgresql", EngineVersion: "13.9" }],
+  },
+  DescribeDBInstancesCommand: { DBInstances: [] },
+  DescribeDBMajorEngineVersionsCommand: {
+    DBMajorEngineVersions: [{
+      Engine: "aurora-postgresql",
+      MajorEngineVersion: "13",
+      SupportedEngineLifecycles: [
+        { LifecycleSupportName: "open-source-rds-standard-support", LifecycleSupportEndDate: new Date("2020-02-28T23:59:59Z") },
+      ],
+    }],
   },
   DescribeCacheClustersCommand: {
     CacheClusters: [{ CacheClusterId: "app-cache-001", ReplicationGroupId: "app-cache", Engine: "redis", EngineVersion: "4.0.10" }],
@@ -89,6 +100,9 @@ const RESPONSES = {
   DescribeInstancesCommand: { Reservations: [] },
   ListClustersCommand: { clusters: ["app-eks"] },
   DescribeClusterCommand: { cluster: { name: "app-eks", version: "1.27" } },
+  DescribeClusterVersionsCommand: {
+    clusterVersions: [{ clusterVersion: "1.27", endOfStandardSupportDate: new Date("2020-07-24T00:00:00Z") }],
+  },
 };
 
 globalThis.__fakeAwsSend = async (region, commandName) => {
@@ -106,14 +120,14 @@ after(() => mock.restoreAll());
 const CASES = [
   { file: "rds-maintenance", marker: "app-db" },
   { file: "elasticache-updates", marker: "app-cache" },
-  { file: "engine-eol", marker: "app-aurora" },
-  { file: "eks-eol", marker: "app-eks" },
+  { file: "engine-eol", marker: "app-aurora", summarizesErrors: true },
+  { file: "eks-eol", marker: "app-eks", summarizesErrors: true },
   { file: "ebs-resources", marker: "vol-0123456789abcdef0" },
   { file: "ami-cleanup", marker: "ami-0000000000000old" },
 ];
 
 describe("regional checks isolate a failing region", () => {
-  for (const { file, marker } of CASES) {
+  for (const { file, marker, summarizesErrors } of CASES) {
     it(`${file} keeps the healthy region's findings and records the failure`, async () => {
       const check = await import(`../../src/aws-events-to-slack/lib/checks/${file}.mjs`);
       const result = await check.check(REGIONS);
@@ -128,8 +142,8 @@ describe("regional checks isolate a failing region", () => {
       }
 
       const summary = check.summarize(result);
-      assert.equal(summary.length, findings.length);
-      assert.ok(summary.every((line) => !line.includes(FAILING_REGION)));
+      assert.equal(summary.length, findings.length + (summarizesErrors ? errors.length : 0));
+      assert.equal(summary.some((line) => line.includes(FAILING_REGION)), Boolean(summarizesErrors));
 
       const text = check.format(result).blocks[0].text.text;
       assert.ok(text.includes(marker), `report lists ${marker}`);
