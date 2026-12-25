@@ -60,13 +60,13 @@ run "issues_matching_dns_validated_certificates_in_both_regions" {
   command = apply
 
   assert {
-    condition     = aws_acm_certificate.main.validation_method == "DNS" && aws_acm_certificate.virginia.validation_method == "DNS"
+    condition     = aws_acm_certificate.main.validation_method == "DNS" && aws_acm_certificate.virginia[0].validation_method == "DNS"
     error_message = "Both certificates must use DNS validation."
   }
 
   assert {
     condition = alltrue([
-      for c in [aws_acm_certificate.main, aws_acm_certificate.virginia] :
+      for c in [aws_acm_certificate.main, aws_acm_certificate.virginia[0]] :
       c.domain_name == "example.com" && c.subject_alternative_names == toset(["www.example.com"])
     ])
     error_message = "Both certificates must cover the same domain name and SANs."
@@ -118,12 +118,12 @@ run "validates_the_regional_certificate_against_every_record" {
   command = apply
 
   assert {
-    condition     = toset(aws_acm_certificate_validation.main.validation_record_fqdns) == toset([for r in aws_route53_record.validation : r.fqdn])
+    condition     = toset(aws_acm_certificate_validation.main[0].validation_record_fqdns) == toset([for r in aws_route53_record.validation : r.fqdn])
     error_message = "The validation resource must wait on every validation record."
   }
 
   assert {
-    condition     = aws_acm_certificate_validation.main.certificate_arn == aws_acm_certificate.main.arn && output.certificate_arn == aws_acm_certificate.main.arn
+    condition     = aws_acm_certificate_validation.main[0].certificate_arn == aws_acm_certificate.main.arn && output.certificate_arn == aws_acm_certificate.main.arn
     error_message = "The validation resource and the certificate_arn output must refer to the regional certificate."
   }
 }
@@ -133,19 +133,74 @@ run "virginia_certificate_arn_waits_for_issuance" {
 
   assert {
     condition = (
-      aws_acm_certificate_validation.virginia.certificate_arn == aws_acm_certificate.virginia.arn &&
-      aws_acm_certificate_validation.virginia.region == "us-east-1"
+      aws_acm_certificate_validation.virginia[0].certificate_arn == aws_acm_certificate.virginia[0].arn &&
+      aws_acm_certificate_validation.virginia[0].region == "us-east-1"
     )
     error_message = "The us-east-1 certificate must have its own validation resource, created through the aws.virginia provider."
   }
 
   assert {
-    condition     = toset(aws_acm_certificate_validation.virginia.validation_record_fqdns) == toset([for r in aws_route53_record.validation : r.fqdn])
+    condition     = toset(aws_acm_certificate_validation.virginia[0].validation_record_fqdns) == toset([for r in aws_route53_record.validation : r.fqdn])
     error_message = "The us-east-1 validation must wait on every validation record."
   }
 
   assert {
-    condition     = output.virginia_certificate_arn == aws_acm_certificate_validation.virginia.certificate_arn
+    condition     = output.virginia_certificate_arn == aws_acm_certificate_validation.virginia[0].certificate_arn
     error_message = "virginia_certificate_arn must come from the validation resource so consumers wait until the certificate is issued."
+  }
+}
+
+run "skips_the_us_east_1_copy" {
+  command = apply
+
+  variables {
+    create_virginia_certificate = false
+  }
+
+  assert {
+    condition     = length(aws_acm_certificate.virginia) == 0 && length(aws_acm_certificate_validation.virginia) == 0 && output.virginia_certificate_arn == null
+    error_message = "Without the us-east-1 copy nothing may be requested or waited for in us-east-1."
+  }
+
+  assert {
+    condition     = output.certificate_arn == aws_acm_certificate.main.arn && length(aws_route53_record.validation) == 2
+    error_message = "The regional certificate must still be validated."
+  }
+}
+
+run "leaves_the_validation_records_to_their_owner" {
+  command = apply
+
+  variables {
+    zone_id                   = null
+    create_validation_records = false
+  }
+
+  assert {
+    condition     = length(aws_route53_record.validation) == 0 && length(aws_acm_certificate_validation.main) == 1
+    error_message = "The module must create no record and still wait for the certificate."
+  }
+
+  assert {
+    condition     = output.validation_records["www.example.com"] == { name = "_a2.www.example.com.", record = "_b2.acm-validations.aws.", type = "CNAME" }
+    error_message = "The records somebody else has to create must be in the output."
+  }
+}
+
+run "does_not_wait_for_a_certificate_validated_later" {
+  command = apply
+
+  variables {
+    wait_for_validation = false
+  }
+
+  assert {
+    condition     = length(aws_acm_certificate_validation.main) == 0 && length(aws_acm_certificate_validation.virginia) == 0
+    error_message = "Nothing may block on ACM."
+  }
+
+  assert {
+    condition     = output.certificate_arn == aws_acm_certificate.main.arn && output.virginia_certificate_arn == aws_acm_certificate.virginia[0].arn
+    error_message = "Both ARNs must come straight from the certificates."
   }
 }

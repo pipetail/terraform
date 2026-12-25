@@ -23,6 +23,30 @@ module "certificate" {
 }
 ```
 
+### One Region only
+
+Set `create_virginia_certificate = false` for a certificate that only a load balancer uses. The
+module still declares `aws.virginia`, so pass any configured provider for it:
+
+```hcl
+module "certificate" {
+  source = "github.com/pipetail/terraform//modules/certificate?ref=certificate-v1.0.2"
+
+  providers = {
+    aws          = aws
+    aws.virginia = aws
+  }
+
+  zone_id                     = "Z0123456789EXAMPLE"
+  domain_name                 = "example.com"
+  create_virginia_certificate = false
+}
+```
+
+A certificate for the same names in one more Region of the account shares the validation records of
+the first one. Give that second call `create_validation_records = false`, so that a destroy of one
+call cannot remove the records the other one renews by.
+
 ## Example
 
 [examples/05-aws-complete](../../examples/05-aws-complete/certificates.tf) requests a wildcard
@@ -40,8 +64,8 @@ certificate for its hosted zone with this module.
 
 | Name | Version |
 |------|---------|
-| <a name="provider_aws"></a> [aws](#provider\_aws) | >= 4.0, < 7.0.0 |
-| <a name="provider_aws.virginia"></a> [aws.virginia](#provider\_aws.virginia) | >= 4.0, < 7.0.0 |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.75.0 |
+| <a name="provider_aws.virginia"></a> [aws.virginia](#provider\_aws.virginia) | 6.75.0 |
 
 ## Modules
 
@@ -61,15 +85,19 @@ No modules.
 
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
+| <a name="input_create_validation_records"></a> [create\_validation\_records](#input\_create\_validation\_records) | Create the DNS validation records in zone\_id. Set false when another certificate for the same names already owns them, or when the zone is outside Route53. The validation\_records output then lists what must exist. | `bool` | `true` | no |
+| <a name="input_create_virginia_certificate"></a> [create\_virginia\_certificate](#input\_create\_virginia\_certificate) | Request a second copy of the certificate in us-east-1 for CloudFront | `bool` | `true` | no |
 | <a name="input_domain_name"></a> [domain\_name](#input\_domain\_name) | domain\_name to be used with the certificate | `string` | n/a | yes |
 | <a name="input_subject_alternative_names"></a> [subject\_alternative\_names](#input\_subject\_alternative\_names) | Set of domains that should be SANs in the issued certificate | `list(string)` | `[]` | no |
 | <a name="input_ttl"></a> [ttl](#input\_ttl) | TTL for the DNS record | `number` | `60` | no |
-| <a name="input_zone_id"></a> [zone\_id](#input\_zone\_id) | Route53 zone id | `string` | n/a | yes |
+| <a name="input_wait_for_validation"></a> [wait\_for\_validation](#input\_wait\_for\_validation) | Block until ACM issues the certificate. Set false when the records are created outside Terraform after this apply. An ARN that is not issued yet cannot be attached to a listener or a distribution. | `bool` | `true` | no |
+| <a name="input_zone_id"></a> [zone\_id](#input\_zone\_id) | Route53 zone id for the validation records. Required unless create\_validation\_records is false. | `string` | `null` | no |
 
 ## Outputs
 
 | Name | Description |
 |------|-------------|
 | <a name="output_certificate_arn"></a> [certificate\_arn](#output\_certificate\_arn) | ACM certificate ARN |
-| <a name="output_virginia_certificate_arn"></a> [virginia\_certificate\_arn](#output\_virginia\_certificate\_arn) | ARN of the us-east-1 copy of the ACM certificate, for CloudFront |
+| <a name="output_validation_records"></a> [validation\_records](#output\_validation\_records) | DNS records ACM validates and renews the certificate by, keyed by domain name. Keep them for as long as the certificate is in use. |
+| <a name="output_virginia_certificate_arn"></a> [virginia\_certificate\_arn](#output\_virginia\_certificate\_arn) | ARN of the us-east-1 copy of the ACM certificate, for CloudFront. Null when create\_virginia\_certificate is false. |
 <!-- END_TF_DOCS -->
