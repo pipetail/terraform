@@ -152,6 +152,12 @@ variable "cloudtrail_enabled" {
   default     = false
 }
 
+variable "cloudtrail_forward_regions" {
+  description = "Regions whose IAM calls and console logins are forwarded to this region, where the rules of cloudtrail_enabled match them. AWS records IAM calls only in us-east-1 and logins in the region of the sign-in endpoint. Has no effect without cloudtrail_enabled."
+  type        = set(string)
+  default     = []
+}
+
 variable "rds_monitoring_enabled" {
   description = "Enable RDS monitoring SNS topic and Lambda subscription"
   type        = bool

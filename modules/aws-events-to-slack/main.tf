@@ -29,6 +29,9 @@ locals {
     cloudtrail_login_rule = coalesce(var.resource_names.cloudtrail_login_rule, "${var.name}-cloudtrail-console-login")
   }
 
+  cloudtrail_forward_regions = var.cloudtrail_enabled ? setsubtract(var.cloudtrail_forward_regions, [data.aws_region.current.region]) : toset([])
+  default_bus_arn            = "arn:aws:events:${data.aws_region.current.region}:${local.account_id}:event-bus/default"
+
   release_tag = "aws-events-to-slack-v${var.lambda_version}"
   zip_url     = "https://github.com/pipetail/terraform/releases/download/${local.release_tag}/aws-events-to-slack-${var.lambda_version}.zip"
   zip_path    = "${path.module}/.artifacts/aws-events-to-slack-${var.lambda_version}.zip"
@@ -532,4 +535,80 @@ resource "aws_lambda_permission" "eventbridge_cloudtrail_login" {
   principal     = "events.amazonaws.com"
   statement_id  = "AllowCloudTrailLoginEventBridge"
   source_arn    = aws_cloudwatch_event_rule.cloudtrail_console_login[0].arn
+}
+
+resource "aws_cloudwatch_event_rule" "cloudtrail_forward" {
+  for_each = local.cloudtrail_forward_regions
+
+  region      = each.value
+  name        = "${local.name}-cloudtrail-forward"
+  description = "Forward IAM calls and console logins to ${data.aws_region.current.region}"
+
+  event_pattern = jsonencode({
+    # Without this, two instances that forward to each other would loop.
+    region = [each.value]
+    "$or" = [
+      {
+        detail-type = ["AWS API Call via CloudTrail"]
+        source      = ["aws.iam"]
+        detail      = { eventName = local.cloudtrail_event_names }
+      },
+      {
+        detail-type = ["AWS Console Sign In via CloudTrail"]
+        detail      = { eventName = ["ConsoleLogin"] }
+      },
+    ]
+  })
+}
+
+resource "aws_cloudwatch_event_target" "cloudtrail_forward" {
+  for_each = local.cloudtrail_forward_regions
+
+  region   = each.value
+  rule     = aws_cloudwatch_event_rule.cloudtrail_forward[each.value].name
+  arn      = local.default_bus_arn
+  role_arn = aws_iam_role.cloudtrail_forward[0].arn
+
+  depends_on = [aws_iam_role_policy.cloudtrail_forward]
+}
+
+resource "aws_iam_role" "cloudtrail_forward" {
+  count = length(local.cloudtrail_forward_regions) > 0 ? 1 : 0
+
+  name = "${local.name}-cloudtrail-forward"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Allow"
+        Action    = "sts:AssumeRole"
+        Principal = { Service = "events.amazonaws.com" }
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = local.account_id
+            "aws:SourceArn"     = [for region in local.cloudtrail_forward_regions : "arn:aws:events:${region}:${local.account_id}:rule/${local.name}-cloudtrail-forward"]
+          }
+        }
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "cloudtrail_forward" {
+  count = length(local.cloudtrail_forward_regions) > 0 ? 1 : 0
+
+  name = "put-events"
+  role = aws_iam_role.cloudtrail_forward[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "events:PutEvents"
+        Resource = local.default_bus_arn
+      }
+    ]
+  })
 }
