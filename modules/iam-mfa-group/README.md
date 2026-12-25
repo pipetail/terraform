@@ -29,8 +29,8 @@ In both forms:
 
 - a member sets up the first device in the console. A plain access key cannot add one, because a
   leaked key would otherwise pass every MFA check with its own device.
-- without MFA the setup works on the member's own user only. An administrator who signed in with
-  just a password can neither read nor set up the MFA of somebody else.
+- without MFA, every member can list all virtual MFA devices in the account. Even an administrator
+  can enable MFA only for their own user.
 - removing a device needs MFA. An administrator resets a lost one.
 
 ## Membership
