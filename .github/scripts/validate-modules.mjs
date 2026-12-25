@@ -33,6 +33,18 @@ export function aliasStubs(source) {
   return stubs.join("\n");
 }
 
+export function pinProviderFloors(source) {
+  const providers = source.match(/^\s*source\s*=/gm)?.length ?? 0;
+  let pinned = 0;
+  const result = source.replace(/^(\s*version\s*=\s*")>=\s*(\d+\.\d+)(\.\d+)?(?=\s*[,"])/gm,
+    (_, prefix, minor, patch) => {
+      pinned++;
+      return `${prefix}= ${minor}${patch ?? ".0"}`;
+    });
+  if (!providers || pinned !== providers) throw new Error("Each provider needs a >= lower bound in versions.tf");
+  return result;
+}
+
 async function download(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`GET ${url}: ${res.status}`);
@@ -89,8 +101,8 @@ function terraform(bin, dir, args, env) {
 
 async function main() {
   const mode = process.argv[2];
-  if (mode !== "floor" && mode !== "latest") {
-    console.error("usage: validate-modules.mjs floor|latest");
+  if (!["floor", "latest", "provider-floor"].includes(mode)) {
+    console.error("usage: validate-modules.mjs floor|latest|provider-floor");
     process.exit(2);
   }
 
@@ -127,6 +139,9 @@ async function main() {
     const bin = await install(version, join(work, "bin"));
     const dir = join(work, "modules", mod);
     copyModule(join("modules", mod), dir);
+    if (mode === "provider-floor") {
+      writeFileSync(join(dir, "versions.tf"), pinProviderFloors(readFileSync(versionsTf, "utf8")));
+    }
     const ok = terraform(bin, dir, ["init", "-backend=false", "-input=false"], env) && terraform(bin, dir, ["validate"], env);
     console.log("::endgroup::");
     if (!ok) {
