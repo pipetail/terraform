@@ -47,7 +47,7 @@ resource "aws_cloudwatch_metric_alarm" "this" {
   threshold           = 1
   period              = var.period
   evaluation_periods  = var.evaluation_periods
-  # A topic without publishes reports no datapoint, not a zero.
+  # SNS omits NumberOfMessagesPublished when the topic is silent, so the threshold alone misses an outage.
   treat_missing_data = "breaching"
 
   alarm_actions = var.alarm_actions
