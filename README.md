@@ -9,6 +9,7 @@ Pin a module by its release tag. Modules carry `terraform test` suites under `te
 | Module | What it creates | Latest | Example |
 |---|---|---|---|
 | [`argocd`](modules/argocd) | Argo CD Helm release with the local admin off, no shell access and no secrets in its values | `argocd-v1.0.0` | none yet |
+| [`aws-account-baseline`](modules/aws-account-baseline) | Account-wide security settings: EBS encryption, IMDSv2, S3 public access block, Access Analyzer, password policy, GuardDuty | `aws-account-baseline-v1.0.0` | [05](examples/05-aws-complete) |
 | [`aws-bootstrap`](modules/aws-bootstrap) | S3 state bucket with access logging, optional DynamoDB lock table | `aws-bootstrap-v1.2.0` | [06](examples/06-minimal-aws-terraform-bootstrap) |
 | [`aws-events-to-slack`](modules/aws-events-to-slack) | Lambda that forwards AWS Health, maintenance, budget and security events to Slack | `aws-events-to-slack-v2.3.0` | [05](examples/05-aws-complete) |
 | [`certificate`](modules/certificate) | ACM certificate with DNS validation, plus a us-east-1 copy for CloudFront | `certificate-v1.0.2` | [05](examples/05-aws-complete) |
