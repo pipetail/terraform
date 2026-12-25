@@ -1,7 +1,13 @@
 variable "name" {
-  description = "Name of the SNS topic and of the alarm. Use one name per cluster."
+  description = "Name of the SNS topic. Use one name per cluster."
   type        = string
   default     = "prometheus-heartbeat"
+}
+
+variable "alarm_name" {
+  description = "Name of the alarm. Unset, it is the name of the topic."
+  type        = string
+  default     = null
 }
 
 variable "cluster_name" {
@@ -38,7 +44,7 @@ variable "period" {
 }
 
 variable "evaluation_periods" {
-  description = "Number of silent periods in a row before the alarm fires"
+  description = "Evaluation periods of the alarm. CloudWatch also looks at a few older periods while data is missing, so the alarm fires later than period times evaluation_periods: after 5 silent periods with the default of 3."
   type        = number
   default     = 3
 }

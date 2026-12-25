@@ -33,8 +33,8 @@ run "fires_when_the_publishes_stop" {
   }
 
   assert {
-    condition     = aws_cloudwatch_metric_alarm.this.period * aws_cloudwatch_metric_alarm.this.evaluation_periods == 900
-    error_message = "The alarm must fire after 15 minutes of silence by default."
+    condition     = aws_cloudwatch_metric_alarm.this.period == 300 && aws_cloudwatch_metric_alarm.this.evaluation_periods == 3
+    error_message = "One missed publish must not fire the alarm."
   }
 
   assert {
@@ -70,6 +70,19 @@ run "lets_only_the_given_role_publish" {
       Resource = "arn:aws:sns:eu-west-1:123456789012:prometheus-heartbeat"
     }]
     error_message = "The role must be able to publish to the heartbeat topic and do nothing else."
+  }
+}
+
+run "keeps_an_existing_alarm_name" {
+  command = plan
+
+  variables {
+    alarm_name = "prometheus-heartbeat-missing"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.this.alarm_name == "prometheus-heartbeat-missing" && aws_sns_topic.this.name == "prometheus-heartbeat"
+    error_message = "The alarm must be able to have a name of its own."
   }
 }
 

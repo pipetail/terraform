@@ -2,7 +2,9 @@
 
 Tells you when a cluster can no longer send its own alerts. Alertmanager publishes the always-firing
 `Watchdog` alert to an SNS topic, and a CloudWatch alarm outside the cluster fires when the
-publishes stop for 15 minutes.
+publishes stop. With the defaults that takes about 25 minutes: while data is missing, CloudWatch
+[looks back over five periods](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html)
+for an alarm on three, and one publish among them keeps the alarm in `OK`.
 
 ## Usage
 
@@ -11,8 +13,8 @@ module "prometheus_heartbeat" {
   source = "github.com/pipetail/terraform//modules/prometheus-heartbeat?ref=prometheus-heartbeat-v1.0.0"
 
   cluster_name           = "example"
-  alertmanager_role_name = aws_iam_role.alertmanager.name
-  alarm_actions          = [module.alert_topic["eu-west-1"].sns_topic_arn]
+  alertmanager_role_name = "example-alertmanager"
+  alarm_actions          = ["arn:aws:sns:eu-west-1:123456789012:cloudwatch-alarms"]
 }
 ```
 
@@ -44,8 +46,9 @@ Set up the route together with the module. Until the first publish arrives, the 
 
 ## Moving an existing heartbeat into the module
 
-Keep `name` and `role_policy_name`, because a change of either replaces the resource. When the topic
-and the alarm have different names now, the alarm is replaced, which loses only its history.
+Pass the present names in `name`, `alarm_name` and `role_policy_name`, because a change of any of them
+replaces the resource. For a topic without encryption set `kms_key_id = null`, or the move turns
+encryption on in place.
 
 ```hcl
 moved {
@@ -95,11 +98,12 @@ No modules.
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
 | <a name="input_alarm_actions"></a> [alarm\_actions](#input\_alarm\_actions) | ARNs told when the heartbeat stops and when it returns, such as the topic of the slack-alert-topic module. The path must not run through the cluster it watches. | `list(string)` | n/a | yes |
+| <a name="input_alarm_name"></a> [alarm\_name](#input\_alarm\_name) | Name of the alarm. Unset, it is the name of the topic. | `string` | `null` | no |
 | <a name="input_alertmanager_role_name"></a> [alertmanager\_role\_name](#input\_alertmanager\_role\_name) | IAM role of the Alertmanager service account. Set, it gets permission to publish to the topic. Unset, grant sns:Publish on the topic elsewhere. | `string` | `null` | no |
 | <a name="input_cluster_name"></a> [cluster\_name](#input\_cluster\_name) | Cluster named in the alarm text | `string` | n/a | yes |
-| <a name="input_evaluation_periods"></a> [evaluation\_periods](#input\_evaluation\_periods) | Number of silent periods in a row before the alarm fires | `number` | `3` | no |
+| <a name="input_evaluation_periods"></a> [evaluation\_periods](#input\_evaluation\_periods) | Evaluation periods of the alarm. CloudWatch also looks at a few older periods while data is missing, so the alarm fires later than period times evaluation\_periods: after 5 silent periods with the default of 3. | `number` | `3` | no |
 | <a name="input_kms_key_id"></a> [kms\_key\_id](#input\_kms\_key\_id) | KMS key of the topic. The default AWS managed key needs no KMS permission on the Alertmanager role. | `string` | `"alias/aws/sns"` | no |
-| <a name="input_name"></a> [name](#input\_name) | Name of the SNS topic and of the alarm. Use one name per cluster. | `string` | `"prometheus-heartbeat"` | no |
+| <a name="input_name"></a> [name](#input\_name) | Name of the SNS topic. Use one name per cluster. | `string` | `"prometheus-heartbeat"` | no |
 | <a name="input_period"></a> [period](#input\_period) | Length of one evaluation period in seconds. It must not be shorter than the repeat\_interval of the Alertmanager route. | `number` | `300` | no |
 | <a name="input_role_policy_name"></a> [role\_policy\_name](#input\_role\_policy\_name) | Name of the inline policy on alertmanager\_role\_name | `string` | `"prometheus-heartbeat-publish"` | no |
 

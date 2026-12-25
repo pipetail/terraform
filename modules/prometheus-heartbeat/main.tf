@@ -22,7 +22,7 @@ resource "aws_iam_role_policy" "publish" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "this" {
-  alarm_name        = var.name
+  alarm_name        = coalesce(var.alarm_name, var.name)
   alarm_description = "Alertmanager in cluster ${var.cluster_name} stopped publishing to SNS topic ${var.name}, so no Prometheus alert from the cluster is delivered. Check the Prometheus and Alertmanager pods, then the Alertmanager log for SNS publish errors."
 
   namespace   = "AWS/SNS"
