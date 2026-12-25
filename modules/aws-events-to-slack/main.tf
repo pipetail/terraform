@@ -81,6 +81,7 @@ locals {
     "DeleteDBClusterSnapshot",
     "DeleteDBInstance",
     "DeleteDBSnapshot",
+    "DeleteSnapshot",
     "ModifyDBClusterSnapshotAttribute",
     "ModifyDBSnapshotAttribute",
     "ModifySnapshotAttribute",
@@ -93,8 +94,10 @@ locals {
     "DeleteBucket",
     "DeleteBucketLifecycle",
     "DeleteBucketPolicy",
+    "DeleteBucketPublicAccessBlock",
     "PutBucketLifecycle",
     "PutBucketObjectLockConfiguration",
+    "PutBucketPublicAccessBlock",
     "PutBucketVersioning",
   ]
 }

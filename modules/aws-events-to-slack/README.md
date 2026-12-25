@@ -77,14 +77,15 @@ attack:
 
 - identities: the trust policy of a role, inline and group policies, policy versions, group
   membership, passwords, MFA devices, and new OIDC and SAML providers
-- data: deletion of databases, snapshots, backups, secrets and buckets, sharing of a snapshot, and
-  a database that loses its deletion protection
+- data: deletion of databases, database and EBS snapshots, backups, secrets and buckets, sharing of
+  a snapshot, and a database that loses its deletion protection
 - controls: KMS key policies and deletion, the event selectors of a trail, and the policy,
-  versioning, lifecycle and object lock of a bucket
+  public access block, versioning, lifecycle and object lock of a bucket
 
 The rule sees data calls only in the region of the module. IAM calls also need
 `cloudtrail_forward_regions`. Every matching call is reported, whoever makes it, so an apply that
-changes such a resource sends messages too.
+changes such a resource sends messages too, and so can a tool that deletes old snapshots on a
+schedule.
 
 ## Slack credentials
 

@@ -593,7 +593,7 @@ run "reports_extended_events" {
 
   assert {
     condition = length(setsubtract(
-      ["UpdateAssumeRolePolicy", "DeactivateMFADevice", "PutEventSelectors", "ScheduleKeyDeletion", "DisableKey", "PutKeyPolicy", "ModifySnapshotAttribute", "ModifyDBSnapshotAttribute", "DeleteRecoveryPoint", "DeleteDBCluster", "DeleteBucketPolicy"],
+      ["UpdateAssumeRolePolicy", "DeactivateMFADevice", "PutEventSelectors", "ScheduleKeyDeletion", "DisableKey", "PutKeyPolicy", "ModifySnapshotAttribute", "ModifyDBSnapshotAttribute", "DeleteRecoveryPoint", "DeleteDBCluster", "DeleteSnapshot", "DeleteBucketPolicy", "DeleteBucketPublicAccessBlock", "PutBucketPublicAccessBlock"],
       jsondecode(aws_cloudwatch_event_rule.cloudtrail_extended_events[0].event_pattern).detail["$or"][0].eventName,
     )) == 0
     error_message = "The rule must catch changes of role trust, MFA, trail, keys, snapshots, backups, databases and buckets."
