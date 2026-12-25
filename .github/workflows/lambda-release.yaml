@@ -102,12 +102,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          notes=$(node .github/scripts/module-release.mjs notes aws-events-to-slack "$VERSION" "aws-events-to-slack Lambda package ${VERSION}")
           gh release create "$TAG" \
             "aws-events-to-slack-${VERSION}.zip" \
             "aws-events-to-slack-${VERSION}.zip.b64sha256" \
             --target "$GITHUB_SHA" \
             --title "$TAG" \
-            --notes "aws-events-to-slack Lambda package ${VERSION}"
+            --notes "$notes"
 
   readme-pins:
     needs: release
