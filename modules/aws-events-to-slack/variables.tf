@@ -152,6 +152,12 @@ variable "cloudtrail_enabled" {
   default     = false
 }
 
+variable "cloudtrail_extended_events_enabled" {
+  description = "Also report CloudTrail calls that change the trust of a role, inline policies, group membership, passwords, MFA devices and identity providers, and calls that weaken KMS keys, databases, snapshots, backups, secrets, buckets and the trail. Terraform's own applies report too. Has no effect without cloudtrail_enabled."
+  type        = bool
+  default     = false
+}
+
 variable "cloudtrail_forward_regions" {
   description = "Regions whose IAM calls and console logins are forwarded to this region, where the rules of cloudtrail_enabled match them. AWS records IAM calls only in us-east-1 and logins in the region of the sign-in endpoint. Has no effect without cloudtrail_enabled."
   type        = set(string)

@@ -22,9 +22,9 @@ the only artifact a consumer needs to track.
 
 ```hcl
 module "aws_events_to_slack" {
-  source = "github.com/pipetail/terraform//modules/aws-events-to-slack?ref=aws-events-to-slack-v2.1.0"
+  source = "github.com/pipetail/terraform//modules/aws-events-to-slack?ref=aws-events-to-slack-v2.2.0"
 
-  lambda_version           = "2.1.0"
+  lambda_version           = "2.2.0"
   account_name             = "my-account"
   regions                  = "eu-west-1"
   slack_channel            = "#aws-health"
@@ -69,6 +69,22 @@ your own that forwards the same events, or each arrives twice.
 A second instance of this module with `cloudtrail_enabled` in a forwarded region posts each of these
 events twice, once from its own region and once from here. Leave that region out of
 `cloudtrail_forward_regions`, or turn `cloudtrail_enabled` off in the second instance.
+
+## Extended events
+
+`cloudtrail_extended_events_enabled = true` adds a rule for calls that often start or hide an
+attack:
+
+- identities: the trust policy of a role, inline and group policies, policy versions, group
+  membership, passwords, MFA devices, and new OIDC and SAML providers
+- data: deletion of databases, snapshots, backups, secrets and buckets, sharing of a snapshot, and
+  a database that loses its deletion protection
+- controls: KMS key policies and deletion, the event selectors of a trail, and the policy,
+  versioning, lifecycle and object lock of a bucket
+
+The rule sees data calls only in the region of the module. IAM calls also need
+`cloudtrail_forward_regions`. Every matching call is reported, whoever makes it, so an apply that
+changes such a resource sends messages too.
 
 ## Slack credentials
 
@@ -116,11 +132,13 @@ No modules.
 | [aws_ce_anomaly_subscription.cost](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ce_anomaly_subscription) | resource |
 | [aws_cloudwatch_event_rule.cloudtrail_api_calls](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
 | [aws_cloudwatch_event_rule.cloudtrail_console_login](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
+| [aws_cloudwatch_event_rule.cloudtrail_extended_events](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
 | [aws_cloudwatch_event_rule.cloudtrail_forward](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
 | [aws_cloudwatch_event_rule.daily_check](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
 | [aws_cloudwatch_event_rule.health_events](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
 | [aws_cloudwatch_event_target.cloudtrail_api_calls](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_target) | resource |
 | [aws_cloudwatch_event_target.cloudtrail_console_login](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_target) | resource |
+| [aws_cloudwatch_event_target.cloudtrail_extended_events](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_target) | resource |
 | [aws_cloudwatch_event_target.cloudtrail_forward](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_target) | resource |
 | [aws_cloudwatch_event_target.daily_check](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_target) | resource |
 | [aws_cloudwatch_event_target.health_events](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_target) | resource |
@@ -134,6 +152,7 @@ No modules.
 | [aws_kms_key.notifications](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_key) | resource |
 | [aws_lambda_function.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_function) | resource |
 | [aws_lambda_permission.eventbridge_cloudtrail_api](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission) | resource |
+| [aws_lambda_permission.eventbridge_cloudtrail_extended](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission) | resource |
 | [aws_lambda_permission.eventbridge_cloudtrail_login](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission) | resource |
 | [aws_lambda_permission.eventbridge_daily_check](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission) | resource |
 | [aws_lambda_permission.eventbridge_health](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lambda_permission) | resource |
@@ -159,6 +178,7 @@ No modules.
 | <a name="input_account_name"></a> [account\_name](#input\_account\_name) | AWS account name for Slack notifications | `string` | n/a | yes |
 | <a name="input_anomaly_threshold"></a> [anomaly\_threshold](#input\_anomaly\_threshold) | Cost anomaly threshold in USD | `string` | `"50"` | no |
 | <a name="input_cloudtrail_enabled"></a> [cloudtrail\_enabled](#input\_cloudtrail\_enabled) | Enable CloudTrail security event forwarding via EventBridge | `bool` | `false` | no |
+| <a name="input_cloudtrail_extended_events_enabled"></a> [cloudtrail\_extended\_events\_enabled](#input\_cloudtrail\_extended\_events\_enabled) | Also report CloudTrail calls that change the trust of a role, inline policies, group membership, passwords, MFA devices and identity providers, and calls that weaken KMS keys, databases, snapshots, backups, secrets, buckets and the trail. Terraform's own applies report too. Has no effect without cloudtrail\_enabled. | `bool` | `false` | no |
 | <a name="input_cloudtrail_forward_regions"></a> [cloudtrail\_forward\_regions](#input\_cloudtrail\_forward\_regions) | Regions whose IAM calls and console logins are forwarded to this region, where the rules of cloudtrail\_enabled match them. AWS records IAM calls only in us-east-1 and logins in the region of the sign-in endpoint. Has no effect without cloudtrail\_enabled. | `set(string)` | `[]` | no |
 | <a name="input_create_account_global_resources"></a> [create\_account\_global\_resources](#input\_create\_account\_global\_resources) | Create account-global resources (daily scheduled check, budget/cost-anomaly SNS, Cost Explorer anomaly monitor). Set false on secondary-region instances that should only capture regional EventBridge events. | `bool` | `true` | no |
 | <a name="input_daily_check_schedule"></a> [daily\_check\_schedule](#input\_daily\_check\_schedule) | EventBridge schedule expression for the daily maintenance/EOL/hygiene check | `string` | `"cron(0 9 * * ? *)"` | no |

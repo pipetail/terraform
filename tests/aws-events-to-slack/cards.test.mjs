@@ -181,3 +181,17 @@ describe("alert cards show their title once", () => {
     });
   }
 });
+
+describe("CloudTrail card colors", () => {
+  for (const [eventName, color] of [["UpdateAssumeRolePolicy", "danger"], ["ScheduleKeyDeletion", "danger"], ["CreateUser", "warning"]]) {
+    it(`${eventName} is ${color}`, async () => {
+      await handleCloudTrailEvent({
+        "detail-type": "AWS API Call via CloudTrail",
+        region: "us-east-1",
+        detail: { eventName, userIdentity: { type: "IAMUser", userName: "example-user" } },
+      });
+
+      assert.equal(requests[0].body.attachments[0].color, color);
+    });
+  }
+});

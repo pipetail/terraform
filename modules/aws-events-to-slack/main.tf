@@ -52,6 +52,51 @@ locals {
     "StopInstances",
     "TerminateInstances",
   ]
+
+  cloudtrail_extended_events = var.cloudtrail_enabled && var.cloudtrail_extended_events_enabled
+
+  cloudtrail_iam_event_names = [
+    "AddUserToGroup",
+    "AttachGroupPolicy",
+    "CreateLoginProfile",
+    "CreateOpenIDConnectProvider",
+    "CreatePolicyVersion",
+    "CreateSAMLProvider",
+    "DeactivateMFADevice",
+    "EnableMFADevice",
+    "PutGroupPolicy",
+    "PutRolePolicy",
+    "PutUserPolicy",
+    "SetDefaultPolicyVersion",
+    "UpdateAssumeRolePolicy",
+    "UpdateLoginProfile",
+  ]
+
+  cloudtrail_data_event_names = [
+    "PutEventSelectors",
+    "DisableKey",
+    "PutKeyPolicy",
+    "ScheduleKeyDeletion",
+    "DeleteDBCluster",
+    "DeleteDBClusterSnapshot",
+    "DeleteDBInstance",
+    "DeleteDBSnapshot",
+    "ModifyDBClusterSnapshotAttribute",
+    "ModifyDBSnapshotAttribute",
+    "ModifySnapshotAttribute",
+    "DeleteBackupPlan",
+    "DeleteBackupSelection",
+    "DeleteBackupVault",
+    "DeleteRecoveryPoint",
+    "PutBackupVaultAccessPolicy",
+    "DeleteSecret",
+    "DeleteBucket",
+    "DeleteBucketLifecycle",
+    "DeleteBucketPolicy",
+    "PutBucketLifecycle",
+    "PutBucketObjectLockConfiguration",
+    "PutBucketVersioning",
+  ]
 }
 
 # Fetch the published Lambda package from the GitHub release, keyed on version so
@@ -509,6 +554,43 @@ resource "aws_lambda_permission" "eventbridge_cloudtrail_api" {
   source_arn    = aws_cloudwatch_event_rule.cloudtrail_api_calls[0].arn
 }
 
+resource "aws_cloudwatch_event_rule" "cloudtrail_extended_events" {
+  count       = local.cloudtrail_extended_events ? 1 : 0
+  name        = "${local.name}-cloudtrail-extended"
+  description = "Capture CloudTrail calls that change identities or weaken data, keys, backups and the trail"
+
+  event_pattern = jsonencode({
+    detail-type = ["AWS API Call via CloudTrail"]
+    detail = {
+      sourceIPAddress = [{ "anything-but" = "autoscaling.amazonaws.com" }]
+      "$or" = [
+        {
+          eventName = concat(local.cloudtrail_iam_event_names, local.cloudtrail_data_event_names)
+        },
+        {
+          eventName         = ["ModifyDBCluster", "ModifyDBInstance"]
+          requestParameters = { deletionProtection = [false] }
+        },
+      ]
+    }
+  })
+}
+
+resource "aws_cloudwatch_event_target" "cloudtrail_extended_events" {
+  count = local.cloudtrail_extended_events ? 1 : 0
+  rule  = aws_cloudwatch_event_rule.cloudtrail_extended_events[0].name
+  arn   = aws_lambda_function.this.arn
+}
+
+resource "aws_lambda_permission" "eventbridge_cloudtrail_extended" {
+  count         = local.cloudtrail_extended_events ? 1 : 0
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.this.function_name
+  principal     = "events.amazonaws.com"
+  statement_id  = "AllowCloudTrailExtendedEventBridge"
+  source_arn    = aws_cloudwatch_event_rule.cloudtrail_extended_events[0].arn
+}
+
 resource "aws_cloudwatch_event_rule" "cloudtrail_console_login" {
   count       = var.cloudtrail_enabled ? 1 : 0
   name        = local.names.cloudtrail_login_rule
@@ -551,7 +633,7 @@ resource "aws_cloudwatch_event_rule" "cloudtrail_forward" {
       {
         detail-type = ["AWS API Call via CloudTrail"]
         source      = ["aws.iam"]
-        detail      = { eventName = local.cloudtrail_event_names }
+        detail      = { eventName = concat(local.cloudtrail_event_names, local.cloudtrail_extended_events ? local.cloudtrail_iam_event_names : []) }
       },
       {
         detail-type = ["AWS Console Sign In via CloudTrail"]

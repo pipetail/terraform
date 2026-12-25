@@ -16,6 +16,15 @@ const DESTRUCTIVE_EVENTS = new Set([
   "DeleteAccessKey",
   "StopInstances",
   "TerminateInstances",
+  "DeactivateMFADevice",
+  "DeleteBackupVault",
+  "DeleteDBCluster",
+  "DeleteDBInstance",
+  "DeleteRecoveryPoint",
+  "DisableKey",
+  "PutEventSelectors",
+  "ScheduleKeyDeletion",
+  "UpdateAssumeRolePolicy",
 ]);
 
 export async function handleCloudTrailEvent(event) {

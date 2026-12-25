@@ -567,3 +567,76 @@ run "forwards_nothing_without_cloudtrail" {
     error_message = "Without cloudtrail_enabled no rule matches the forwarded events, so nothing may be forwarded."
   }
 }
+
+run "reports_no_extended_events_by_default" {
+  command = plan
+
+  variables {
+    cloudtrail_enabled         = true
+    cloudtrail_forward_regions = ["us-east-1"]
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_event_rule.cloudtrail_extended_events) == 0 && !strcontains(aws_cloudwatch_event_rule.cloudtrail_forward["us-east-1"].event_pattern, "UpdateAssumeRolePolicy")
+    error_message = "Without cloudtrail_extended_events_enabled the module must report and forward no further calls."
+  }
+}
+
+run "reports_extended_events" {
+  command = plan
+
+  variables {
+    cloudtrail_enabled                 = true
+    cloudtrail_extended_events_enabled = true
+    cloudtrail_forward_regions         = ["us-east-1"]
+  }
+
+  assert {
+    condition = length(setsubtract(
+      ["UpdateAssumeRolePolicy", "DeactivateMFADevice", "PutEventSelectors", "ScheduleKeyDeletion", "DisableKey", "PutKeyPolicy", "ModifySnapshotAttribute", "ModifyDBSnapshotAttribute", "DeleteRecoveryPoint", "DeleteDBCluster", "DeleteBucketPolicy"],
+      jsondecode(aws_cloudwatch_event_rule.cloudtrail_extended_events[0].event_pattern).detail["$or"][0].eventName,
+    )) == 0
+    error_message = "The rule must catch changes of role trust, MFA, trail, keys, snapshots, backups, databases and buckets."
+  }
+
+  assert {
+    condition     = jsondecode(aws_cloudwatch_event_rule.cloudtrail_extended_events[0].event_pattern).detail["$or"][1] == { eventName = ["ModifyDBCluster", "ModifyDBInstance"], requestParameters = { deletionProtection = [false] } }
+    error_message = "A database change must be reported only when it removes the deletion protection."
+  }
+
+  assert {
+    condition = length(setintersection(
+      jsondecode(aws_cloudwatch_event_rule.cloudtrail_extended_events[0].event_pattern).detail["$or"][0].eventName,
+      jsondecode(aws_cloudwatch_event_rule.cloudtrail_api_calls[0].event_pattern).detail.eventName,
+    )) == 0
+    error_message = "A call in both rules would be posted twice."
+  }
+
+  assert {
+    condition     = length(setsubtract(["UpdateAssumeRolePolicy", "CreateAccessKey"], jsondecode(aws_cloudwatch_event_rule.cloudtrail_forward["us-east-1"].event_pattern)["$or"][0].detail.eventName)) == 0
+    error_message = "The forwarding rule must send the IAM calls of both rules."
+  }
+
+  assert {
+    condition = alltrue([
+      for pattern in [
+        aws_cloudwatch_event_rule.cloudtrail_extended_events[0].event_pattern,
+        aws_cloudwatch_event_rule.cloudtrail_forward["us-east-1"].event_pattern,
+      ] : length(pattern) <= 2048
+    ])
+    error_message = "EventBridge rejects an event pattern longer than 2048 characters."
+  }
+}
+
+run "reports_no_extended_events_without_cloudtrail" {
+  command = plan
+
+  variables {
+    cloudtrail_extended_events_enabled = true
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_event_rule.cloudtrail_extended_events) == 0
+    error_message = "cloudtrail_enabled must stay the switch for every CloudTrail rule."
+  }
+}
