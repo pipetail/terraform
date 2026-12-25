@@ -2,11 +2,6 @@ variable "name" {
   description = "Name of the SNS topic"
   type        = string
   default     = "cloudwatch-alarms"
-
-  validation {
-    condition     = can(regex("^[A-Za-z0-9_-]{1,64}$", var.name))
-    error_message = "name may hold up to 64 letters, digits, hyphens and underscores, because the Lambda statement ID contains it."
-  }
 }
 
 variable "region" {

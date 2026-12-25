@@ -141,6 +141,19 @@ run "keeps_an_existing_permission" {
   }
 }
 
+run "fits_a_long_topic_name_into_the_statement_id" {
+  command = plan
+
+  variables {
+    name = join("", [for i in range(120) : "a"])
+  }
+
+  assert {
+    condition     = length(aws_sns_topic.this.name) == 120 && length(aws_lambda_permission.this.statement_id) == 100
+    error_message = "SNS allows 256 characters in a topic name and Lambda 100 in a statement ID."
+  }
+}
+
 run "rejects_a_qualified_function_arn" {
   command = plan
 

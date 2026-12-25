@@ -11,20 +11,18 @@ module "alert_topic" {
   source   = "github.com/pipetail/terraform//modules/slack-alert-topic?ref=slack-alert-topic-v1.0.0"
   for_each = toset(["eu-west-1", "us-east-1"])
 
-  region              = each.key
-  lambda_function_arn = module.aws_events_to_slack.lambda_function_arn
+  region = each.key
+  # lambda_function_arn output of the aws-events-to-slack module
+  lambda_function_arn = "arn:aws:lambda:eu-west-1:123456789012:function:aws-events-to-slack"
 
   rds_event_subscriptions = {
     instances = { source_type = "db-instance", event_categories = ["failover", "maintenance"] }
   }
 }
-
-resource "aws_cloudwatch_metric_alarm" "example" {
-  # ...
-  alarm_actions = [module.alert_topic["eu-west-1"].sns_topic_arn]
-  ok_actions    = [module.alert_topic["eu-west-1"].sns_topic_arn]
-}
 ```
+
+Set `alarm_actions` and `ok_actions` of an alarm to `module.alert_topic["<region>"].sns_topic_arn`
+of the alarm's own Region.
 
 When the topic or the function is in an opt-in Region, set `sns_service_principal` by the
 [SNS table for Lambda](https://docs.aws.amazon.com/sns/latest/dg/sns-cross-region-delivery.html).
@@ -58,9 +56,12 @@ moved {
 ```
 
 The plan then adds only the topic policy, which replaces the default policy AWS gave the topic. If
-something else publishes to the topic, add its service to `publisher_services` first. Resources that
-use a provider alias for their Region need one apply with AWS provider 6 before the move, so that
-the state holds their Region.
+something else publishes to the topic, add its service to `publisher_services` first. Read the
+present policy before the move. The module replaces it, so a grant to another account would be lost,
+and such a topic should stay outside the module.
+
+Resources that use a provider alias for their Region need one apply with AWS provider 6 before the
+move, so that the state holds their Region.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -104,7 +105,10 @@ No modules.
 | <a name="input_rds_event_ids"></a> [rds\_event\_ids](#input\_rds\_event\_ids) | RDS event IDs to forward, such as RDS-EVENT-0049. Unset, every subscribed event goes to Slack. Set, the subscription passes these events and CloudWatch alarms, and drops everything else on the topic. | `list(string)` | `[]` | no |
 | <a name="input_rds_event_subscriptions"></a> [rds\_event\_subscriptions](#input\_rds\_event\_subscriptions) | RDS event subscriptions that publish to the topic. source\_type is a value such as db-instance or db-cluster. Without source\_ids every source of that type counts, and without event\_categories every category. | <pre>map(object({<br/>    name             = optional(string)<br/>    source_type      = string<br/>    source_ids       = optional(list(string))<br/>    event_categories = optional(list(string))<br/>  }))</pre> | `{}` | no |
 | <a name="input_region"></a> [region](#input\_region) | Region of the topic. CloudWatch alarms and RDS events can publish only to a topic in their own Region. Unset, the provider's Region applies. | `string` | `null` | no |
-| <a name="input_sns_service_principal"></a> [sns\_service\_principal](#input\_sns\_service\_principal) | Service principal in the Lambda permission. When the topic or the function is in an opt-in Region, SNS delivers only through a Regional principal such as sns.me-central-1.amazonaws.com. | `string` | `"sns.amazonaws.com"` | no |
+| <a name="input_sns_service_principal"></a> [sns\_service\_principal](#input\_sns\_service\_principal) | Service principal in the Lambda permission. Set `alarm_actions` and `ok_actions` of an alarm to `module.alert_topic["<region>"].sns_topic_arn`
+of the alarm's own Region.
+
+When the topic or the function is in an opt-in Region, SNS delivers only through a Regional principal such as sns.me-central-1.amazonaws.com. | `string` | `"sns.amazonaws.com"` | no |
 
 ## Outputs
 

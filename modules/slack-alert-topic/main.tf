@@ -49,7 +49,7 @@ resource "aws_sns_topic_policy" "this" {
 
 resource "aws_lambda_permission" "this" {
   region        = local.function_region
-  statement_id  = coalesce(var.lambda_statement_id, "AllowSNS-${local.region}-${var.name}")
+  statement_id  = coalesce(var.lambda_statement_id, substr("AllowSNS-${local.region}-${var.name}", 0, 100))
   action        = "lambda:InvokeFunction"
   function_name = local.function_name
   principal     = var.sns_service_principal
