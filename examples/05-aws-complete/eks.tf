@@ -77,7 +77,7 @@ locals {
   bottlerocket = jsondecode(file("${path.module}/bottlerocket.json"))
 
   # renovate: datasource=github-releases depName=bottlerocket-os/bottlerocket versioning=semver
-  bottlerocket_version = "1.71.0"
+  bottlerocket_version = "1.72.0"
 
   eks_admin_principals = coalesce(
     var.eks_administrator_principals,
