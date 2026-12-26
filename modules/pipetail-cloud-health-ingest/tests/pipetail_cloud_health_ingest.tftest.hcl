@@ -196,3 +196,126 @@ run "rejects_a_zero_rate_limit" {
 
   expect_failures = [var.invocation_rate_limit_per_second]
 }
+
+run "without_additional_patterns_only_the_health_rule_exists" {
+  command = apply
+
+  assert {
+    condition     = length(aws_cloudwatch_event_rule.additional) == 0 && length(aws_cloudwatch_event_target.additional) == 0
+    error_message = "Without additional patterns the module must create no further rule or target."
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role.invoke.assume_role_policy).Statement[0].Condition.ArnLike["aws:SourceArn"] == aws_cloudwatch_event_rule.this.arn && jsondecode(aws_sqs_queue_policy.dlq[0].policy).Statement[0].Condition.ArnEquals["aws:SourceArn"] == aws_cloudwatch_event_rule.this.arn
+    error_message = "Without additional patterns both policies must keep the health rule's ARN as a plain string, or every existing instance gets a plan."
+  }
+}
+
+run "additional_patterns_share_the_destination_role_and_queue" {
+  command = apply
+
+  variables {
+    additional_event_patterns = {
+      deletions = jsonencode({
+        "detail-type" = ["AWS API Call via CloudTrail"]
+        detail        = { eventName = ["DeleteBucket"] }
+      })
+      alarms = jsonencode({
+        source        = ["aws.cloudwatch"]
+        "detail-type" = ["CloudWatch Alarm State Change"]
+      })
+    }
+  }
+
+  override_resource {
+    target = aws_cloudwatch_event_rule.this
+    values = { arn = "arn:aws:events:eu-central-1:123456789012:rule/pipetail-cloud-health-ingest" }
+  }
+
+  override_resource {
+    target = aws_cloudwatch_event_rule.additional["alarms"]
+    values = { arn = "arn:aws:events:eu-central-1:123456789012:rule/pipetail-cloud-health-ingest-alarms" }
+  }
+
+  override_resource {
+    target = aws_cloudwatch_event_rule.additional["deletions"]
+    values = { arn = "arn:aws:events:eu-central-1:123456789012:rule/pipetail-cloud-health-ingest-deletions" }
+  }
+
+  assert {
+    condition     = { for key, rule in aws_cloudwatch_event_rule.additional : rule.name => rule.event_pattern } == { for key, pattern in var.additional_event_patterns : "pipetail-cloud-health-ingest-${key}" => pattern }
+    error_message = "Each additional pattern must become one rule carrying exactly that pattern."
+  }
+
+  assert {
+    condition     = jsondecode(aws_cloudwatch_event_rule.this.event_pattern) == { source = ["aws.health"] }
+    error_message = "Additional patterns must not change the health rule."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, target in aws_cloudwatch_event_target.additional :
+      target.rule == aws_cloudwatch_event_rule.additional[key].name &&
+      target.arn == aws_cloudwatch_event_api_destination.this.arn &&
+      target.role_arn == aws_iam_role.invoke.arn &&
+      target.retry_policy[0].maximum_event_age_in_seconds == 3600 &&
+      target.dead_letter_config[0].arn == aws_sqs_queue.dlq[0].arn
+    ])
+    error_message = "Every additional rule must deliver like the health rule: same destination, role, retry window and dead-letter queue."
+  }
+
+  assert {
+    condition = toset(jsondecode(aws_iam_role.invoke.assume_role_policy).Statement[0].Condition.ArnLike["aws:SourceArn"]) == toset([
+      "arn:aws:events:eu-central-1:123456789012:rule/pipetail-cloud-health-ingest",
+      "arn:aws:events:eu-central-1:123456789012:rule/pipetail-cloud-health-ingest-alarms",
+      "arn:aws:events:eu-central-1:123456789012:rule/pipetail-cloud-health-ingest-deletions",
+    ])
+    error_message = "The invoke role must trust exactly the module's own rules."
+  }
+
+  assert {
+    condition = toset(jsondecode(aws_sqs_queue_policy.dlq[0].policy).Statement[0].Condition.ArnEquals["aws:SourceArn"]) == toset([
+      "arn:aws:events:eu-central-1:123456789012:rule/pipetail-cloud-health-ingest",
+      "arn:aws:events:eu-central-1:123456789012:rule/pipetail-cloud-health-ingest-alarms",
+      "arn:aws:events:eu-central-1:123456789012:rule/pipetail-cloud-health-ingest-deletions",
+    ])
+    error_message = "The dead-letter queue must accept messages from exactly the module's own rules."
+  }
+}
+
+run "additional_patterns_work_without_a_queue" {
+  command = apply
+
+  variables {
+    create_dlq                = false
+    additional_event_patterns = { alarms = jsonencode({ source = ["aws.cloudwatch"] }) }
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_event_target.additional["alarms"].dead_letter_config) == 0
+    error_message = "Without a queue an additional target must carry no dead-letter config."
+  }
+}
+
+run "rejects_an_additional_pattern_that_is_not_a_json_object" {
+  command = plan
+
+  variables {
+    additional_event_patterns = { alarms = "aws.cloudwatch" }
+  }
+
+  expect_failures = [var.additional_event_patterns]
+}
+
+run "null_additional_patterns_count_as_none" {
+  command = apply
+
+  variables {
+    additional_event_patterns = null
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_event_rule.additional) == 0
+    error_message = "additional_event_patterns = null must behave like an empty map."
+  }
+}
