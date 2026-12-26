@@ -44,7 +44,7 @@ module "db" {
   create_security_group = true
   security_group_ingress_rules = {
     eks_ingress = {
-      referenced_security_group_id = module.eks.worker_security_group_id
+      referenced_security_group_id = module.eks.node_security_group_id
     }
   }
 

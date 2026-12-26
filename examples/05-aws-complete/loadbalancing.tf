@@ -144,7 +144,7 @@ resource "aws_alb_listener" "https" {
   load_balancer_arn = aws_alb.ingress.arn
   port              = 443
   protocol          = "HTTPS"
-  certificate_arn   = module.certificate.certificate_arn
+  certificate_arn   = aws_acm_certificate_validation.main.certificate_arn
 
   // Standard SSL policy on AWS ELB is too permissive and does not comply with Forward Secrecy.
   // [Forward Secrecy](https://aws.amazon.com/about-aws/whats-new/2019/10/application-load-balancer-and-network-load-balancer-add-new-security-policies-for-forward-secrecy-with-more-strigent-protocols-and-ciphers/).

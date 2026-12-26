@@ -47,7 +47,7 @@ by the title check and by the release:
 - any `.md` file inside a module
 - anything under a module's `tests/` directory
 
-So a PR that only adds tests or docs to `modules/kms` cuts no release, and its scope is free.
+So a PR that only adds tests or docs to `modules/github-oidc` cuts no release, and its scope is free.
 
 ## Modules with their own release
 

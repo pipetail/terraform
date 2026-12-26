@@ -85,7 +85,7 @@ per resource type; the provider docs list it under "Import".
 ## Check the plan
 
 Each example root the PR affects is planned, and the plan is posted as a PR comment. Read it before
-asking for a merge, because merging applies it, except for examples 05 and 07:
+asking for a merge, because merging applies it, except for example 05:
 
 - a `moved {}` shows the resource "has moved to" its new address, with no destroy and no create
 - an `import {}` shows "will be imported", with no diff or only the diff you intended

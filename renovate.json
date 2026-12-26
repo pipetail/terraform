@@ -40,13 +40,11 @@
       "groupName": "terraform modules"
     },
     {
-      "description": "ElastiCache Valkey and EKS accept only <major>.<minor>, but endoflife.date reports each cycle's latest release (9.1.2, 1.36-eks-13), so keep the cycle part",
       "matchDatasources": [
         "endoflife-date"
       ],
       "matchDepNames": [
-        "valkey",
-        "amazon-eks"
+        "valkey"
       ],
       "extractVersion": "^(?<version>\\d+\\.\\d+)"
     },
@@ -78,20 +76,6 @@
         "uses:\\s+(?<depName>[\\w.-]+/[\\w.-]+)@(?<currentDigest>[a-f0-9]{40})\\s+#\\s*(?<currentValue>v\\S+)"
       ],
       "datasourceTemplate": "github-tags"
-    },
-    {
-      "description": "Track the EKS Kubernetes version against the versions EKS actually offers, not upstream Kubernetes tags, which appear months before EKS supports them",
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/\\.tf$/",
-        "/\\.tfvars$/"
-      ],
-      "matchStrings": [
-        "k8s_version\\s*=\\s*\"(?<currentValue>[0-9]+\\.[0-9]+)\""
-      ],
-      "depNameTemplate": "amazon-eks",
-      "datasourceTemplate": "endoflife-date",
-      "versioningTemplate": "loose"
     },
     {
       "description": "Update any value preceded by a `# renovate: datasource=... depName=...` (or `//`) comment in Terraform files",

@@ -130,3 +130,33 @@ test("release covers every commit since the module's own tag, not only the last 
   });
   assert.equal(out, "eks-v1.1.0 (was 1.0.0)\n");
 });
+
+test("release skips a deleted module and still tags a changed sibling", (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "module-release-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  const commit = (title) => {
+    git("add", "modules");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", title);
+  };
+  git("init", "-q");
+  for (const name of ["retired", "active"]) {
+    mkdirSync(join(cwd, "modules", name), { recursive: true });
+    writeFileSync(join(cwd, "modules", name, "main.tf"), "");
+  }
+  commit("feat: add modules");
+  git("tag", "retired-v1.0.0");
+  git("tag", "active-v1.0.0");
+  const script = fileURLToPath(new URL("../../.github/scripts/module-release.mjs", import.meta.url));
+  const release = () => execFileSync(process.execPath, [script, "release"], {
+    cwd, encoding: "utf8", env: { ...process.env, BEFORE: "active-v1.0.0", DRY_RUN: "1" },
+  });
+
+  rmSync(join(cwd, "modules", "retired"), { recursive: true });
+  commit("chore: retire module");
+  assert.equal(release(), "");
+
+  writeFileSync(join(cwd, "modules", "active", "main.tf"), "locals {}\n");
+  commit("fix(active): update module");
+  assert.equal(release(), "active-v1.0.1 (was 1.0.0)\n");
+});

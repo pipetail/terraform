@@ -6,7 +6,7 @@ repos:
       - id: terraform_fmt
       - id: terraform_docs
       - id: terraform_validate
-        exclude: '^[^/]+$|^modules/certificate/|^conftest-policies/testdata/'
+        exclude: '^[^/]+$|^conftest-policies/testdata/'
       - id: terraform_tflint
         args:
           - "--args=--config=__GIT_WORKING_DIR__/.tflint.hcl"
@@ -22,11 +22,6 @@ repos:
     rev: v0.1.30
     hooks:
       - id: shellcheck
-
-  - repo: https://github.com/cisagov/pre-commit-packer
-    rev: v0.3.1
-    hooks:
-      - id: packer_fmt
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

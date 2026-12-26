@@ -19,10 +19,9 @@ Every workflow lives in [`.github/workflows`](../.github/workflows). Every actio
 
 | Workflow | What it does |
 |---|---|
-| `terraform-apply-NN.yaml` | Applies the plan that was approved on the PR. A manual run with `auto_approve` set to true applies without a PR plan. Example 06 is destroyed again right after. Example 04 then removes its VPN host and keeps the VPC, whose public subnet the Packer build uses. Example 05 is plan-only and is not applied. |
+| `terraform-apply-NN.yaml` | Applies the plan that was approved on the PR. A manual run with `auto_approve` set to true applies without a PR plan. Example 06 is destroyed again right after. Example 05 is plan-only and is not applied. |
 | `module-release.yaml` | Tags and releases every module that changed since its latest tag, as `<module>-vX.Y.Z`. This includes changes from earlier merges that have no release yet. |
 | `lambda-release.yaml`, `pipetail-cloud-*-release.yaml` | Release the modules that keep their own version files. |
-| `packer-wireguard-04.yaml` | Builds the WireGuard AMI when example 04's Packer files change. It calls the reusable `packer-build.yaml`, which validates on PRs and builds on merge. |
 
 ## On a schedule
 
@@ -32,7 +31,7 @@ Every workflow lives in [`.github/workflows`](../.github/workflows). Every actio
 
 ## pre-commit
 
-Install once with `pre-commit install`. The hooks run on the files each commit changes. The configuration is [`.pre-commit-config.yaml`](../.pre-commit-config.yaml). It covers formatting (`terraform fmt`, `packer fmt`, `shfmt`, `opa fmt`), validation (`terraform validate`, tflint, checkov, the GitHub workflow schemas), the conftest policies and their unit tests, terraform-docs for module READMEs, shellcheck, and the usual file hygiene hooks.
+Install once with `pre-commit install`. The hooks run on the files each commit changes. The configuration is [`.pre-commit-config.yaml`](../.pre-commit-config.yaml). It covers formatting (`terraform fmt`, `shfmt`, `opa fmt`), validation (`terraform validate`, tflint, checkov, the GitHub workflow schemas), the conftest policies and their unit tests, terraform-docs for module READMEs, shellcheck, and the usual file hygiene hooks.
 
 Run everything by hand with `pre-commit run --all-files`.
 

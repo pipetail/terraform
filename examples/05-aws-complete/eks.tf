@@ -4,42 +4,51 @@ data "aws_ssm_parameter" "bottlerocket_ami" {
 
 module "eks" {
   // Applying helm_release.traefik requires a private route to the API or endpoint_public_access with the applier's egress CIDRs.
-  source = "../../modules/eks"
+  #checkov:skip=CKV_TF_1:Terraform Registry sources use an exact version in place of a Git revision
+  source  = "terraform-aws-modules/eks/aws"
+  version = "21.31.0"
 
-  name                  = "${var.name_prefix}-prod"
-  control_plane_subnets = module.vpc.private_subnets
+  name               = "${var.name_prefix}-prod"
+  kubernetes_version = local.bottlerocket.k8s_version
+  subnet_ids         = module.vpc.private_subnets
+  vpc_id             = module.vpc.vpc_id
 
-  vpc_id = module.vpc.vpc_id
-
-  k8s_version      = local.bottlerocket.k8s_version
-  k8s_architecture = local.bottlerocket.k8s_architecture
-  worker_ami_id    = nonsensitive(data.aws_ssm_parameter.bottlerocket_ami.value)
-
-  kms_key_administrators         = [data.aws_iam_role.github_actions.arn]
-  secrets_encryption_kms_key_arn = aws_kms_key.main.arn
-
-  allow_ingress = {
-    "https" = {
-      source_security_group_id = module.sg_alb.id
-      port                     = local.ingress_ports["https"]
-      protocol                 = "tcp"
-    },
+  create_kms_key = false
+  encryption_config = {
+    resources        = ["secrets"]
+    provider_key_arn = aws_kms_key.main.arn
   }
 
-  worker_groups = [
-    {
-      name          = "mainpool"
-      instance_type = "m7g.large"
-      asg_max_size  = 6
-      asg_min_size  = 1
-      subnets       = module.vpc.private_subnets
+  addons = {
+    coredns    = {}
+    kube-proxy = { before_compute = true }
+    vpc-cni    = { before_compute = true }
+  }
 
-      target_group_arns = [aws_alb_target_group.ingress.arn]
-
-      set_taint     = false
-      capacity_type = "ON_DEMAND"
+  node_security_group_additional_rules = {
+    https = {
+      type                     = "ingress"
+      source_security_group_id = module.sg_alb.id
+      from_port                = local.ingress_ports.https
+      to_port                  = local.ingress_ports.https
+      protocol                 = "tcp"
     }
-  ]
+  }
+
+  eks_managed_node_groups = {
+    mainpool = {
+      instance_types             = ["m7g.large"]
+      ami_type                   = "BOTTLEROCKET_ARM_64"
+      ami_id                     = nonsensitive(data.aws_ssm_parameter.bottlerocket_ami.value)
+      enable_bootstrap_user_data = true
+      min_size                   = 1
+      desired_size               = 1
+      max_size                   = 6
+    }
+  }
+
+  authentication_mode                      = "API"
+  enable_cluster_creator_admin_permissions = true
 
   access_entries = {
     // administrators assume this role to get full cluster access.
@@ -57,6 +66,11 @@ module "eks" {
       }
     }
   }
+}
+
+resource "aws_autoscaling_attachment" "ingress" {
+  autoscaling_group_name = one(module.eks.eks_managed_node_groups["mainpool"].node_group_autoscaling_group_names)
+  lb_target_group_arn    = aws_alb_target_group.ingress.arn
 }
 
 locals {

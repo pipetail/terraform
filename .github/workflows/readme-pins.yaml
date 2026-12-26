@@ -12,7 +12,6 @@ on:
       - "tests/readme-pins/**"
       - "tests/validate-modules/readme.test.mjs"
       - "modules/**"
-      - "examples/04-aws-wireguard-vpn/wireguard-user-data.sh.tftpl"
 
 jobs:
   readme-examples:
