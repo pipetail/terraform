@@ -22,6 +22,11 @@ optional dead-letter queue. CloudTrail events need a logging trail that records 
 Undelivered events include their request parameters in the queue.
 
 ```hcl
+provider "aws" {
+  alias  = "virginia"
+  region = "us-east-1"
+}
+
 module "pipetail_cloud_health_ingest" {
   source     = "github.com/pipetail/terraform//modules/pipetail-cloud-health-ingest?ref=pipetail-cloud-health-ingest-v2.2.0"
   event_sets = ["alarms", "console-login", "root-calls", "api-calls", "data-protection"]
@@ -111,14 +116,14 @@ the snippet. To rotate the key, run the snippet again with the new value. No app
 ## Requirements
 
 | Name | Version |
-| ---- | ------- |
+|------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.2.0 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 5.39.0, < 7.0.0 |
 
 ## Providers
 
 | Name | Version |
-| ---- | ------- |
+|------|---------|
 | <a name="provider_aws"></a> [aws](#provider\_aws) | >= 5.39.0, < 7.0.0 |
 
 ## Modules
@@ -128,7 +133,7 @@ No modules.
 ## Resources
 
 | Name | Type |
-| ---- | ---- |
+|------|------|
 | [aws_cloudwatch_event_api_destination.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_api_destination) | resource |
 | [aws_cloudwatch_event_connection.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_connection) | resource |
 | [aws_cloudwatch_event_rule.additional](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_event_rule) | resource |
@@ -145,7 +150,7 @@ No modules.
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-| ---- | ----------- | ---- | ------- | :------: |
+|------|-------------|------|---------|:--------:|
 | <a name="input_additional_event_patterns"></a> [additional\_event\_patterns](#input\_additional\_event\_patterns) | More events to send to pipetail.cloud, as a map from a short name to an EventBridge event pattern in JSON. Each entry becomes its own rule, named after `name` and the key. pipetail.cloud accepts CloudTrail API calls, console sign-ins and CloudWatch alarm state changes. Everything these patterns match is posted, so match only what you want to read. | `map(string)` | `{}` | no |
 | <a name="input_api_endpoint"></a> [api\_endpoint](#input\_api\_endpoint) | pipetail.cloud endpoint the events are posted to. The default is the portal's ingest URL; override it only if pipetail.cloud gives you a different one. | `string` | `"https://api.pipetail.cloud/ingest/aws-health"` | no |
 | <a name="input_create_dlq"></a> [create\_dlq](#input\_create\_dlq) | Create an SQS dead-letter queue holding events EventBridge could not deliver. With this off, an event EventBridge gives up on is dropped and no copy of it exists anywhere. | `bool` | `true` | no |
@@ -157,7 +162,7 @@ No modules.
 ## Outputs
 
 | Name | Description |
-| ---- | ----------- |
+|------|-------------|
 | <a name="output_api_destination_arn"></a> [api\_destination\_arn](#output\_api\_destination\_arn) | ARN of the API destination the rule delivers to |
 | <a name="output_dlq_arn"></a> [dlq\_arn](#output\_dlq\_arn) | ARN of the dead-letter queue, or null when create\_dlq is false |
 | <a name="output_dlq_queue_url"></a> [dlq\_queue\_url](#output\_dlq\_queue\_url) | URL of the dead-letter queue to read undelivered events from, or null when create\_dlq is false |
