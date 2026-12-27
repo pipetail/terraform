@@ -185,10 +185,10 @@ resource "aws_cloudwatch_event_target" "this" {
   arn       = aws_cloudwatch_event_api_destination.this.arn
   role_arn  = aws_iam_role.invoke.arn
 
-  # EventBridge's default retries a failing delivery for 24 hours. An hour rides out a blip; past
-  # that the event lands in the dead-letter queue while it is still current.
+  # Omitting maximum_retry_attempts makes the AWS provider send 0 instead of the EventBridge default.
   retry_policy {
     maximum_event_age_in_seconds = 3600
+    maximum_retry_attempts       = 185
   }
 
   dynamic "dead_letter_config" {
@@ -211,6 +211,7 @@ resource "aws_cloudwatch_event_target" "additional" {
 
   retry_policy {
     maximum_event_age_in_seconds = 3600
+    maximum_retry_attempts       = 185
   }
 
   dynamic "dead_letter_config" {

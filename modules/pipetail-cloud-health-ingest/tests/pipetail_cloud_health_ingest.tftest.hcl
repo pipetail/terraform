@@ -527,3 +527,25 @@ run "switch_map_keys_to_sets_in_place" {
     error_message = "Switching from map keys to sets must retain rule identities and target IDs."
   }
 }
+
+run "retry_failed_deliveries_on_every_target" {
+  command = plan
+
+  variables {
+    event_sets                = ["alarms", "root-read-only-calls"]
+    additional_event_patterns = { custom = jsonencode({ source = ["example.service"] }) }
+  }
+
+  assert {
+    condition = alltrue([for target in [
+      aws_cloudwatch_event_target.this,
+      aws_cloudwatch_event_target.additional["alarms"],
+      aws_cloudwatch_event_target.additional["root-read-only-calls"],
+      aws_cloudwatch_event_target.additional["custom"],
+      ] : (
+      target.retry_policy[0].maximum_event_age_in_seconds == 3600 &&
+      target.retry_policy[0].maximum_retry_attempts == 185
+    )])
+    error_message = "Every target must allow up to 185 retries within one hour."
+  }
+}

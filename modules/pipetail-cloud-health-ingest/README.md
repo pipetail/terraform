@@ -11,7 +11,7 @@ us-east-1, where AWS delivers the Health events that are not tied to a Region.
 
 ```hcl
 module "pipetail_cloud_health_ingest" {
-  source = "github.com/pipetail/terraform//modules/pipetail-cloud-health-ingest?ref=pipetail-cloud-health-ingest-v2.2.0"
+  source = "github.com/pipetail/terraform//modules/pipetail-cloud-health-ingest?ref=pipetail-cloud-health-ingest-v2.2.1"
 }
 ```
 
@@ -28,12 +28,12 @@ provider "aws" {
 }
 
 module "pipetail_cloud_health_ingest" {
-  source     = "github.com/pipetail/terraform//modules/pipetail-cloud-health-ingest?ref=pipetail-cloud-health-ingest-v2.2.0"
+  source     = "github.com/pipetail/terraform//modules/pipetail-cloud-health-ingest?ref=pipetail-cloud-health-ingest-v2.2.1"
   event_sets = ["alarms", "console-login", "root-calls", "api-calls", "data-protection"]
 }
 
 module "pipetail_cloud_health_ingest_virginia" {
-  source     = "github.com/pipetail/terraform//modules/pipetail-cloud-health-ingest?ref=pipetail-cloud-health-ingest-v2.2.0"
+  source     = "github.com/pipetail/terraform//modules/pipetail-cloud-health-ingest?ref=pipetail-cloud-health-ingest-v2.2.1"
   providers  = { aws = aws.virginia }
   event_sets = ["alarms", "console-login", "root-calls", "iam-calls", "root-read-only-calls"]
 }
@@ -64,8 +64,8 @@ RDS deletions from RDS events.
 
 ## Upgrade from 2.1.0
 
-1. Use AWS provider 5.39.0 or later for the EventBridge rule state. With the same provider
-   and no sets selected the upgrade leaves existing resources unchanged.
+1. Use AWS provider 5.39.0 or later for the EventBridge rule state. Upgrading to 2.2.1
+   updates each target's retry policy in place to allow up to 185 retries within one hour.
 2. Move matching keys from `additional_event_patterns` into `event_sets` in the same change.
    Keep the module address, `name` and `target_id`. Each rule and target keeps its
    `additional["key"]` address. Check the plan for zero replacements and deletions.
