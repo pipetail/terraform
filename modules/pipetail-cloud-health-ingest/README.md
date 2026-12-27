@@ -49,6 +49,10 @@ module "pipetail_cloud_health_ingest_virginia" {
 | `data-protection` | Key, backup, storage, database and cluster changes, SSM sessions and refused RDS deletions | Each API Region |
 | `iam-calls` | IAM identity, access and trust changes except Auto Scaling | [us-east-1 only](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-troubleshooting.html) |
 
+[EventBridge](https://aws.amazon.com/eventbridge/pricing/) ingests AWS management events for
+free and charges for each API destination invocation. In accounts that use root frequently,
+`root-read-only-calls` can forward a [high volume of read-only events](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail-management.html).
+
 [CloudTrail](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-aws-console-sign-in-events.html)
 can record root sign-ins in us-east-1, us-east-2 or us-west-2. For full root coverage enable
 `console-login` in all three. IAM users can also land in eu-north-1 or ap-southeast-2 via the
@@ -65,7 +69,8 @@ RDS deletions from RDS events.
 2. Move matching keys from `additional_event_patterns` into `event_sets` in the same change.
    Keep the module address, `name` and `target_id`. Each rule and target keeps its
    `additional["key"]` address. Check the plan for zero replacements and deletions.
-3. To adopt a standalone `pipetail-cloud-root-read-only-calls` rule with an automatically
+3. Moving resources from the root module into this module requires Terraform 1.3 or later.
+   To adopt a standalone `pipetail-cloud-root-read-only-calls` rule with an automatically
    assigned target ID, select `root-read-only-calls` in its Region. Remove the standalone
    rule and target declarations and append these blocks to the caller's `migrations.tf`.
    Adjust the module label to match the caller.

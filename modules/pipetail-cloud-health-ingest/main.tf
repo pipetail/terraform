@@ -25,6 +25,9 @@ locals {
   # EventBridge requires an API key when the connection is created.
   ingest_key_placeholder = "REPLACE_ME"
 
+  iam_region_valid = alltrue([for region in data.aws_region.current : try(region.region, region.name) == "us-east-1"])
+  iam_region_error = "Select iam-calls only in us-east-1, where EventBridge receives IAM events."
+
   # Both policies render the ARN as a plain string without additional patterns, so that adding the
   # input changes no existing policy. The JSON round trip lets the conditional return either type.
   rule_arns = jsondecode(length(local.patterns) == 0
@@ -82,8 +85,8 @@ resource "aws_cloudwatch_event_rule" "this" {
     }
 
     precondition {
-      condition     = alltrue([for region in data.aws_region.current : try(region.region, region.name) == "us-east-1"])
-      error_message = "Select iam-calls only in us-east-1, where EventBridge receives IAM events."
+      condition     = local.iam_region_valid
+      error_message = local.iam_region_error
     }
   }
 }
@@ -95,6 +98,13 @@ resource "aws_cloudwatch_event_rule" "additional" {
   state         = each.key == local.read_key ? "ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS" : null
   description   = "Forward ${each.key} events to pipetail.cloud"
   event_pattern = each.value
+
+  lifecycle {
+    precondition {
+      condition     = each.key != "iam-calls" || local.iam_region_valid
+      error_message = local.iam_region_error
+    }
+  }
 }
 
 resource "aws_iam_role" "invoke" {

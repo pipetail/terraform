@@ -457,7 +457,7 @@ run "reject_regional_iam" {
     target = data.aws_region.current
     values = { name = "eu-central-1", region = "eu-central-1" }
   }
-  expect_failures = [aws_cloudwatch_event_rule.this]
+  expect_failures = [aws_cloudwatch_event_rule.this, aws_cloudwatch_event_rule.additional["iam-calls"]]
 }
 
 run "root_reads_share_delivery" {
