@@ -27,13 +27,17 @@ locals {
 
   # Both policies render the ARN as a plain string without additional patterns, so that adding the
   # input changes no existing policy. The JSON round trip lets the conditional return either type.
-  rule_arns = jsondecode(length(var.additional_event_patterns) == 0
+  rule_arns = jsondecode(length(local.patterns) == 0
     ? jsonencode(aws_cloudwatch_event_rule.this.arn)
     : jsonencode(concat(
       [aws_cloudwatch_event_rule.this.arn],
       [for rule in aws_cloudwatch_event_rule.additional : rule.arn],
     ))
   )
+}
+
+data "aws_region" "current" {
+  count = contains(var.event_sets, "iam-calls") ? 1 : 0
 }
 
 data "aws_caller_identity" "current" {}
@@ -70,12 +74,25 @@ resource "aws_cloudwatch_event_rule" "this" {
   name          = var.name
   description   = "Forward AWS Health events to pipetail.cloud"
   event_pattern = jsonencode({ source = ["aws.health"] })
+
+  lifecycle {
+    precondition {
+      condition     = length(setintersection(var.event_sets, keys(var.additional_event_patterns))) == 0
+      error_message = "Remove duplicate keys from event_sets or additional_event_patterns. Each key can appear in only one."
+    }
+
+    precondition {
+      condition     = alltrue([for region in data.aws_region.current : try(region.region, region.name) == "us-east-1"])
+      error_message = "Select iam-calls only in us-east-1, where EventBridge receives IAM events."
+    }
+  }
 }
 
 resource "aws_cloudwatch_event_rule" "additional" {
-  for_each = var.additional_event_patterns
+  for_each = local.patterns
 
-  name          = "${var.name}-${each.key}"
+  name          = each.key == local.read_key ? "pipetail-cloud-root-read-only-calls" : "${var.name}-${each.key}"
+  state         = each.key == local.read_key ? "ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS" : null
   description   = "Forward ${each.key} events to pipetail.cloud"
   event_pattern = each.value
 }
@@ -176,8 +193,9 @@ resource "aws_cloudwatch_event_target" "this" {
 resource "aws_cloudwatch_event_target" "additional" {
   for_each = aws_cloudwatch_event_rule.additional
 
+  # Setting target_id on a root read target with a generated ID forces replacement.
   rule      = each.value.name
-  target_id = var.target_id
+  target_id = each.key == local.read_key ? null : var.target_id
   arn       = aws_cloudwatch_event_api_destination.this.arn
   role_arn  = aws_iam_role.invoke.arn
 

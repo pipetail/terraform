@@ -59,3 +59,17 @@ variable "additional_event_patterns" {
     error_message = "Each additional_event_patterns value must be a JSON object. Write it with jsonencode()."
   }
 }
+
+variable "event_sets" {
+  type        = set(string)
+  description = "EventBridge sets to forward alongside AWS Health. Select iam-calls only in us-east-1."
+  default     = []
+  nullable    = false
+
+  validation {
+    condition = alltrue([for key in var.event_sets : contains([
+      "alarms", "console-login", "root-calls", "api-calls", "data-protection", "iam-calls", "root-read-only-calls"
+    ], key)])
+    error_message = "Choose alarms, console-login, root-calls, api-calls, data-protection, iam-calls or root-read-only-calls."
+  }
+}
