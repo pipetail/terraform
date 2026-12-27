@@ -11,7 +11,7 @@ us-east-1, where AWS delivers the Health events that are not tied to a Region.
 
 ```hcl
 module "pipetail_cloud_health_ingest" {
-  source = "github.com/pipetail/terraform//modules/pipetail-cloud-health-ingest?ref=pipetail-cloud-health-ingest-v2.2.0"
+  source = "github.com/pipetail/terraform//modules/pipetail-cloud-health-ingest?ref=pipetail-cloud-health-ingest-v2.2.1"
 }
 ```
 
@@ -28,12 +28,12 @@ provider "aws" {
 }
 
 module "pipetail_cloud_health_ingest" {
-  source     = "github.com/pipetail/terraform//modules/pipetail-cloud-health-ingest?ref=pipetail-cloud-health-ingest-v2.2.0"
+  source     = "github.com/pipetail/terraform//modules/pipetail-cloud-health-ingest?ref=pipetail-cloud-health-ingest-v2.2.1"
   event_sets = ["alarms", "console-login", "root-calls", "api-calls", "data-protection"]
 }
 
 module "pipetail_cloud_health_ingest_virginia" {
-  source     = "github.com/pipetail/terraform//modules/pipetail-cloud-health-ingest?ref=pipetail-cloud-health-ingest-v2.2.0"
+  source     = "github.com/pipetail/terraform//modules/pipetail-cloud-health-ingest?ref=pipetail-cloud-health-ingest-v2.2.1"
   providers  = { aws = aws.virginia }
   event_sets = ["alarms", "console-login", "root-calls", "iam-calls", "root-read-only-calls"]
 }

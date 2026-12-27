@@ -189,6 +189,7 @@ resource "aws_cloudwatch_event_target" "this" {
   # that the event lands in the dead-letter queue while it is still current.
   retry_policy {
     maximum_event_age_in_seconds = 3600
+    maximum_retry_attempts       = 185
   }
 
   dynamic "dead_letter_config" {
@@ -211,6 +212,7 @@ resource "aws_cloudwatch_event_target" "additional" {
 
   retry_policy {
     maximum_event_age_in_seconds = 3600
+    maximum_retry_attempts       = 185
   }
 
   dynamic "dead_letter_config" {
