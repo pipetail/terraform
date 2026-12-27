@@ -64,8 +64,8 @@ RDS deletions from RDS events.
 
 ## Upgrade from 2.1.0
 
-1. Use AWS provider 5.39.0 or later for the EventBridge rule state. With the same provider
-   and no sets selected the upgrade leaves existing resources unchanged.
+1. Use AWS provider 5.39.0 or later for the EventBridge rule state. Upgrading to 2.2.1
+   updates each target's retry policy in place to allow up to 185 retries within one hour.
 2. Move matching keys from `additional_event_patterns` into `event_sets` in the same change.
    Keep the module address, `name` and `target_id`. Each rule and target keeps its
    `additional["key"]` address. Check the plan for zero replacements and deletions.
