@@ -15,7 +15,7 @@ Pin a module by its release tag. Modules carry `terraform test` suites under `te
 | [`cloudtrail`](modules/cloudtrail) | Multi-region CloudTrail to an encrypted S3 bucket and CloudWatch Logs | `cloudtrail-v1.1.0` | [08](examples/08-aws-audit-logging) |
 | [`github-oidc`](modules/github-oidc) | GitHub Actions OIDC provider, a role trusted only by named subjects, and an optional read-only plan role | `github-oidc-v1.3.0` | [03](examples/03-aws-github-actions-oidc) |
 | [`iam-mfa-group`](modules/iam-mfa-group) | IAM group that refuses its members everything without MFA, except setting it up | `iam-mfa-group-v1.0.0` | none |
-| [`pipetail-cloud-health-ingest`](modules/pipetail-cloud-health-ingest) | EventBridge rule that sends AWS Health events to pipetail.cloud | `pipetail-cloud-health-ingest-v2.0.1` | none |
+| [`pipetail-cloud-health-ingest`](modules/pipetail-cloud-health-ingest) | EventBridge rule that sends AWS Health events to pipetail.cloud | `pipetail-cloud-health-ingest-v2.1.0` | none |
 | [`pipetail-cloud-role`](modules/pipetail-cloud-role) | Read-only cross-account role for pipetail.cloud, trusted with an external id | `pipetail-cloud-role-v2.8.1` | none |
 | [`pipetail-investigation-role`](modules/pipetail-investigation-role) | Cross-account investigation role with an allowlist for inventory, metrics, logs and audit events | `pipetail-investigation-role-v2.0.0` | none |
 | [`prometheus-heartbeat`](modules/prometheus-heartbeat) | CloudWatch alarm that fires when a cluster's Alertmanager stops publishing its heartbeat | `prometheus-heartbeat-v1.0.0` | none yet |
