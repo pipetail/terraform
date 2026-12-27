@@ -185,8 +185,7 @@ resource "aws_cloudwatch_event_target" "this" {
   arn       = aws_cloudwatch_event_api_destination.this.arn
   role_arn  = aws_iam_role.invoke.arn
 
-  # When only the event age is set, the AWS provider sends zero for maximum_retry_attempts,
-  # which disables retries.
+  # Omitting maximum_retry_attempts makes the AWS provider send 0 instead of the EventBridge default.
   retry_policy {
     maximum_event_age_in_seconds = 3600
     maximum_retry_attempts       = 185
