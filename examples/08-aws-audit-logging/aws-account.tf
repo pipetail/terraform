@@ -5,7 +5,7 @@ data "aws_iam_role" "organization_account_access" {
 
 resource "aws_iam_role" "organization_account_access" {
   name               = data.aws_iam_role.organization_account_access.name
-  assume_role_policy = data.aws_iam_role.organization_account_access.assume_role_policy
+  assume_role_policy = sensitive(data.aws_iam_role.organization_account_access.assume_role_policy)
 }
 
 resource "aws_iam_role_policy_attachment" "organization_account_access_admin" {
