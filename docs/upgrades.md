@@ -34,9 +34,16 @@ follow the module README to set the ingest key outside Terraform.
 
 ## pipetail-cloud-role v3
 
-Upgrade the scanner before changing the module ref. The scan does not need
-data reads, so the role now denies them even when another policy grants them.
-Use a separate role for workloads that need those reads.
+Upgrade the scanner before changing the module ref.
+
+The role explicitly denies reads of Secrets Manager secret values, S3 object contents,
+CloudWatch Logs event contents, Lambda function configuration, EC2 launch template data
+and API Gateway stage variables. The scan still reads inventory, findings, DNS records,
+tags and cost data.
+
+Compute Optimizer no longer returns Lambda recommendations through this role.
+[GetLambdaFunctionRecommendations](https://docs.aws.amazon.com/service-authorization/latest/reference/list_compute-optimizer.html#list_compute-optimizer-operation-GetLambdaFunctionRecommendations)
+requires `lambda:ListFunctions`, which the role explicitly denies.
 
 ## pipetail-cloud-role v2
 

@@ -6,7 +6,11 @@ generated for this connection, and its inline policy lists the Describe, List an
 the scans call instead of the AWS-managed SecurityAudit policy. After apply, paste the `role_arn`
 output into pipetail.cloud. The Cost Explorer calls the scans make through this role are billed
 per request to the scanned account. The role limits API Gateway reads to the REST API list.
-The scan does not need data reads, so the role explicitly denies them.
+
+The role explicitly denies reads of Secrets Manager secret values, S3 object contents,
+CloudWatch Logs event contents, Lambda function configuration, EC2 launch template data
+and API Gateway stage variables. The scan still reads inventory, findings, DNS records,
+tags and cost data.
 
 ## Usage
 
