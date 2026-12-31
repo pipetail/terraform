@@ -1,5 +1,5 @@
 resource "aws_iam_role" "pipetail_cloud" {
-  #checkov:skip=CKV_AWS_61:Only the named portal worker with the connection external ID can assume this role
+  #checkov:skip=CKV_AWS_61:The account principal lets ArnEquals match a recreated worker without pinning its old IAM principal ID
   name        = var.role_name
   description = "Read-only role pipetail.cloud assumes to inspect this account"
 
