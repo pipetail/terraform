@@ -14,7 +14,9 @@ resource "aws_iam_role" "pipetail_cloud" {
         Action = "sts:AssumeRole"
         Condition = {
           ArnEquals = {
-            "aws:PrincipalArn" = "arn:aws:iam::${var.portal_aws_account_id}:role/${var.portal_role_name}"
+            "aws:PrincipalArn" = [
+              for name in var.portal_role_names : "arn:aws:iam::${var.portal_aws_account_id}:role/${name}"
+            ]
           }
           StringEquals = {
             "sts:ExternalId" = var.external_id

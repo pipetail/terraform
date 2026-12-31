@@ -1,10 +1,9 @@
 # pipetail-cloud-role
 
-Creates the read-only IAM role that pipetail.cloud assumes to scan an AWS account. Only the
-`pipetail-cloud-api` role in the portal account can assume it, and each call must carry the
-external ID generated for this connection. The trust policy checks the caller's role ARN
-with `aws:PrincipalArn` so recreating the worker under the same name preserves access.
-If the portal uses a different worker name, set `portal_role_name` to that name.
+Creates the read-only IAM role that pipetail.cloud assumes to scan an AWS account.
+The caller's `aws:PrincipalArn` must match one of the configured portal roles, and each
+call must carry the external ID generated for this connection. Recreating a role under
+the same name preserves access. Set `portal_role_names` to replace the default list.
 
 The inline policy lists the actions the scans call. After apply, paste the `role_arn`
 output into pipetail.cloud. The Cost Explorer calls the scans make through this role are billed
@@ -56,7 +55,7 @@ No modules.
 |------|-------------|------|---------|:--------:|
 | <a name="input_external_id"></a> [external\_id](#input\_external\_id) | External ID minted by pipetail.cloud for this account connection. Unique per connected account — copy it from the portal's Connect account flow. | `string` | n/a | yes |
 | <a name="input_portal_aws_account_id"></a> [portal\_aws\_account\_id](#input\_portal\_aws\_account\_id) | AWS account ID pipetail.cloud assumes this role from | `string` | `"680177765279"` | no |
-| <a name="input_portal_role_name"></a> [portal\_role\_name](#input\_portal\_role\_name) | Name of the IAM role in the portal account that assumes the scan role. | `string` | `"pipetail-cloud-api"` | no |
+| <a name="input_portal_role_names"></a> [portal\_role\_names](#input\_portal\_role\_names) | Portal IAM role names allowed to assume the scan role, with pipetail-cloud-scanner reserved for the scanner. | `list(string)` | <pre>[<br/>  "pipetail-cloud-api",<br/>  "pipetail-cloud-scanner"<br/>]</pre> | no |
 | <a name="input_role_name"></a> [role\_name](#input\_role\_name) | Name of the IAM role to create | `string` | `"pipetailCloud"` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | Tags to apply to the IAM role | `map(string)` | `{}` | no |
 

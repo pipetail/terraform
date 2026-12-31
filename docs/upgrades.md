@@ -35,10 +35,10 @@ follow the module README to set the ingest key outside Terraform.
 ## pipetail-cloud-role v3
 
 Upgrade the scanner before changing the module ref. The trust policy requires
-both the portal worker role ARN and the existing external ID. If the worker
-uses a different name from `pipetail-cloud-api`, set `portal_role_name` to
-that name before upgrading. Keep `role_name` unchanged. Terraform updates
-the trust policy and inline policy in place.
+the existing external ID and an exact match with one of the portal role ARNs.
+If the portal uses custom role names, set `portal_role_names` to the complete
+list before upgrading. Keep `role_name` unchanged. Terraform updates the trust
+policy and inline policy in place.
 
 The role explicitly denies reads of Secrets Manager secret values, S3 object contents,
 CloudWatch Logs event contents, Lambda function configuration, EC2 launch template data

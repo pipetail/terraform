@@ -29,12 +29,23 @@ run "trust_policy_requires_the_external_id" {
   }
 }
 
-run "trust_requires_the_portal_worker" {
+run "trust_accepts_only_the_api_and_scanner_by_default" {
   command = plan
 
   assert {
-    condition     = try(jsondecode(aws_iam_role.pipetail_cloud.assume_role_policy).Statement[0].Condition.ArnEquals["aws:PrincipalArn"], "") == "arn:aws:iam::123456789012:role/pipetail-cloud-api"
-    error_message = "The trust policy must require the exact portal worker role ARN."
+    condition = jsondecode(aws_iam_role.pipetail_cloud.assume_role_policy).Statement[0].Condition.ArnEquals["aws:PrincipalArn"] == [
+      "arn:aws:iam::123456789012:role/pipetail-cloud-api",
+      "arn:aws:iam::123456789012:role/pipetail-cloud-scanner",
+    ]
+    error_message = "Only the API and scanner role ARNs may match by default."
+  }
+
+  assert {
+    condition = !contains(
+      flatten([jsondecode(aws_iam_role.pipetail_cloud.assume_role_policy).Statement[0].Condition.ArnEquals["aws:PrincipalArn"]]),
+      "arn:aws:iam::123456789012:role/example-other",
+    )
+    error_message = "A third role in the portal account must not match the trust condition."
   }
 }
 
@@ -42,7 +53,7 @@ run "trust_follows_the_configured_worker" {
   command = plan
 
   variables {
-    portal_role_name = "example-worker"
+    portal_role_names = ["example-worker"]
   }
 
   assert {
@@ -51,7 +62,7 @@ run "trust_follows_the_configured_worker" {
       Action    = "sts:AssumeRole"
       Principal = { AWS = "arn:aws:iam::123456789012:root" }
       Condition = {
-        ArnEquals    = { "aws:PrincipalArn" = "arn:aws:iam::123456789012:role/example-worker" }
+        ArnEquals    = { "aws:PrincipalArn" = ["arn:aws:iam::123456789012:role/example-worker"] }
         StringEquals = { "sts:ExternalId" = var.external_id }
       }
     }]
@@ -63,10 +74,20 @@ run "rejects_a_worker_wildcard" {
   command = plan
 
   variables {
-    portal_role_name = "example-*"
+    portal_role_names = ["example-worker", "example-*"]
   }
 
-  expect_failures = [var.portal_role_name]
+  expect_failures = [var.portal_role_names]
+}
+
+run "rejects_an_empty_portal_role_list" {
+  command = plan
+
+  variables {
+    portal_role_names = []
+  }
+
+  expect_failures = [var.portal_role_names]
 }
 
 run "scan_policy_grants_only_read_actions" {

@@ -19,14 +19,17 @@ variable "portal_aws_account_id" {
   }
 }
 
-variable "portal_role_name" {
-  type        = string
-  description = "Name of the IAM role in the portal account that assumes the scan role."
-  default     = "pipetail-cloud-api"
+variable "portal_role_names" {
+  type        = list(string)
+  description = "Portal IAM role names allowed to assume the scan role, with pipetail-cloud-scanner reserved for the scanner."
+  default     = ["pipetail-cloud-api", "pipetail-cloud-scanner"]
+  nullable    = false
 
   validation {
-    condition     = can(regex("^[A-Za-z0-9_+=,.@-]{1,64}$", var.portal_role_name))
-    error_message = "portal_role_name must be a single IAM role name of 1 to 64 characters."
+    condition = length(var.portal_role_names) > 0 && alltrue([
+      for name in var.portal_role_names : can(regex("^[A-Za-z0-9_+=,.@-]{1,64}$", name))
+    ])
+    error_message = "portal_role_names must contain at least one IAM role name, each 1 to 64 characters long."
   }
 }
 
