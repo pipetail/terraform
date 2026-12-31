@@ -168,7 +168,6 @@ resource "aws_iam_role_policy" "scan_read" {
         Resource = ["arn:aws:apigateway:*::/restapis"]
       },
       {
-        # API Gateway uses the same verb for the collection and individual resources.
         Sid         = "DenyOtherApiPaths"
         Effect      = "Deny"
         Action      = ["apigateway:GET"]
