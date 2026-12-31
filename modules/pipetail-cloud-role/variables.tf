@@ -4,7 +4,7 @@ variable "external_id" {
 
   validation {
     condition     = length(var.external_id) > 0
-    error_message = "external_id must be the value pipetail.cloud minted for this account; an empty string would let any principal in the portal account assume this role."
+    error_message = "external_id must be the nonempty value the portal generated for this connection."
   }
 }
 
@@ -16,6 +16,17 @@ variable "portal_aws_account_id" {
   validation {
     condition     = can(regex("^[0-9]{12}$", var.portal_aws_account_id))
     error_message = "portal_aws_account_id must be a 12-digit AWS account ID."
+  }
+}
+
+variable "portal_role_name" {
+  type        = string
+  description = "Name of the IAM role in the portal account that assumes the scan role."
+  default     = "pipetail-cloud-api"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_+=,.@-]{1,64}$", var.portal_role_name))
+    error_message = "portal_role_name must be a single IAM role name of 1 to 64 characters."
   }
 }
 

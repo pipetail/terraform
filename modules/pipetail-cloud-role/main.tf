@@ -1,12 +1,8 @@
 resource "aws_iam_role" "pipetail_cloud" {
-  #checkov:skip=CKV_AWS_61:Account-root principal is the documented cross-account pattern; the external ID condition below is what constrains it
+  #checkov:skip=CKV_AWS_61:Only the named portal worker with the connection external ID can assume this role
   name        = var.role_name
   description = "Read-only role pipetail.cloud assumes to inspect this account"
 
-  # The external ID is what stops a confused deputy: the portal assumes this role from a
-  # single shared AWS account, so without the condition any other tenant of that account
-  # could name this role ARN and read the account. It must be the value the portal minted
-  # for THIS connection — an ID copied from another connected account fails to assume.
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -17,6 +13,9 @@ resource "aws_iam_role" "pipetail_cloud" {
         }
         Action = "sts:AssumeRole"
         Condition = {
+          ArnEquals = {
+            "aws:PrincipalArn" = "arn:aws:iam::${var.portal_aws_account_id}:role/${var.portal_role_name}"
+          }
           StringEquals = {
             "sts:ExternalId" = var.external_id
           }

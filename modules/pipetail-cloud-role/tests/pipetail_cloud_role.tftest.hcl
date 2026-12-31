@@ -29,6 +29,46 @@ run "trust_policy_requires_the_external_id" {
   }
 }
 
+run "trust_requires_the_portal_worker" {
+  command = plan
+
+  assert {
+    condition     = try(jsondecode(aws_iam_role.pipetail_cloud.assume_role_policy).Statement[0].Condition.ArnEquals["aws:PrincipalArn"], "") == "arn:aws:iam::123456789012:role/pipetail-cloud-api"
+    error_message = "The trust policy must require the exact portal worker role ARN."
+  }
+}
+
+run "trust_follows_the_configured_worker" {
+  command = plan
+
+  variables {
+    portal_role_name = "example-worker"
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.pipetail_cloud.assume_role_policy).Statement == [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { AWS = "arn:aws:iam::123456789012:root" }
+      Condition = {
+        ArnEquals    = { "aws:PrincipalArn" = "arn:aws:iam::123456789012:role/example-worker" }
+        StringEquals = { "sts:ExternalId" = var.external_id }
+      }
+    }]
+    error_message = "The configured worker and external ID must be required together."
+  }
+}
+
+run "rejects_a_worker_wildcard" {
+  command = plan
+
+  variables {
+    portal_role_name = "example-*"
+  }
+
+  expect_failures = [var.portal_role_name]
+}
+
 run "scan_policy_grants_only_read_actions" {
   command = apply
 
