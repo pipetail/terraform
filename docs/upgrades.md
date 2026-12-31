@@ -32,6 +32,12 @@ access only.
 Remove references to the `set_key_command` output. For each new connection,
 follow the module README to set the ingest key outside Terraform.
 
+## pipetail-cloud-role v3
+
+Upgrade the scanner before changing the module ref. The scan does not need
+data reads, so the role now denies them even when another policy grants them.
+Use a separate role for workloads that need those reads.
+
 ## pipetail-cloud-role v2
 
 Remove the `alerting_log_group` argument. The role no longer grants

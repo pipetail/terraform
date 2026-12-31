@@ -33,15 +33,15 @@ run "scan_policy_grants_only_read_actions" {
   command = apply
 
   assert {
-    condition     = alltrue([for s in jsondecode(aws_iam_role_policy.scan_read.policy).Statement : s.Effect == "Allow"])
-    error_message = "The scan policy must contain only Allow statements."
+    condition     = alltrue([for s in jsondecode(aws_iam_role_policy.scan_read.policy).Statement : s.Effect == "Allow" || s.Effect == "Deny"])
+    error_message = "The scan policy must contain only Allow or Deny statements."
   }
 
   assert {
     condition = alltrue(flatten([
       for s in jsondecode(aws_iam_role_policy.scan_read.policy).Statement : [
         for a in flatten([s.Action]) : !strcontains(a, "*")
-      ]
+      ] if s.Effect == "Allow"
     ]))
     error_message = "The scan policy must name each action; a wildcard can grant write actions."
   }
@@ -50,7 +50,7 @@ run "scan_policy_grants_only_read_actions" {
     condition = alltrue(flatten([
       for s in jsondecode(aws_iam_role_policy.scan_read.policy).Statement : [
         for a in flatten([s.Action]) : !can(regex("^(Put|Create|Delete|Update|Attach|Detach|Modify|Set|Tag|Untag)", split(":", a)[1]))
-      ]
+      ] if s.Effect == "Allow"
     ]))
     error_message = "The scan policy must not grant any Put, Create, Delete, Update, Attach, Detach, Modify, Set, Tag or Untag action."
   }
@@ -59,7 +59,7 @@ run "scan_policy_grants_only_read_actions" {
     condition = alltrue(flatten([
       for s in jsondecode(aws_iam_role_policy.scan_read.policy).Statement : [
         for a in flatten([s.Action]) : can(regex("^(Describe|Get|List|Lookup|View|GenerateCredentialReport$)", split(":", a)[1])) || a == "apigateway:GET"
-      ]
+      ] if s.Effect == "Allow"
     ]))
     error_message = "Every scan action must be a Describe, Get, List, Lookup or View call (plus iam:GenerateCredentialReport and the path-scoped apigateway:GET)."
   }
@@ -67,7 +67,7 @@ run "scan_policy_grants_only_read_actions" {
   assert {
     condition = length([
       for s in jsondecode(aws_iam_role_policy.scan_read.policy).Statement : s
-      if contains(flatten([s.Action]), "apigateway:GET")
+      if s.Effect == "Allow" && contains(flatten([s.Action]), "apigateway:GET")
     ]) == 1
     error_message = "apigateway:GET must be granted in exactly one statement."
   }
@@ -75,10 +75,10 @@ run "scan_policy_grants_only_read_actions" {
   assert {
     condition = alltrue([
       for s in jsondecode(aws_iam_role_policy.scan_read.policy).Statement :
-      flatten([s.Action]) == ["apigateway:GET"] && sort(flatten([s.Resource])) == sort(["arn:aws:apigateway:*::/restapis", "arn:aws:apigateway:*::/restapis/*/stages"])
-      if anytrue([for a in flatten([s.Action]) : startswith(a, "apigateway:")])
+      flatten([s.Action]) == ["apigateway:GET"] && sort(flatten([s.Resource])) == sort(["arn:aws:apigateway:*::/restapis"])
+      if s.Effect == "Allow" && anytrue([for a in flatten([s.Action]) : startswith(a, "apigateway:")])
     ])
-    error_message = "API Gateway reads must be limited to the REST API list and its stages; any wider path can return API key values."
+    error_message = "API Gateway reads must be limited to the REST API list; any wider path can return API key values."
   }
 
   assert {
@@ -92,13 +92,13 @@ run "scan_read_lists_amis_and_billed_cost" {
 
   assert {
     condition = length(setsubtract(
-      ["ce:GetCostAndUsage", "ec2:DescribeImages", "ec2:DescribeLaunchTemplateVersions"],
+      ["ce:GetCostAndUsage", "ec2:DescribeImages"],
       flatten([
         for s in jsondecode(aws_iam_role_policy.scan_read.policy).Statement : flatten([s.Action])
         if s.Sid == "PipetailScanRead" && s.Resource == "*"
       ])
     )) == 0
-    error_message = "PipetailScanRead must grant ce:GetCostAndUsage, ec2:DescribeImages and ec2:DescribeLaunchTemplateVersions; the portal checks its advertised actions against that statement only."
+    error_message = "PipetailScanRead must grant ce:GetCostAndUsage and ec2:DescribeImages; the portal checks its advertised actions against that statement only."
   }
 }
 
@@ -198,4 +198,122 @@ run "rejects_a_malformed_portal_account_id" {
   }
 
   expect_failures = [var.portal_aws_account_id]
+}
+
+run "scan_denies_data_reads" {
+  command = plan
+
+  assert {
+    condition = length(setsubtract(
+      [
+        "amplify:GetApp",
+        "amplify:GetBranch",
+        "amplify:ListApps",
+        "amplify:ListBranches",
+        "apprunner:DescribeService",
+        "athena:BatchGetQueryExecution",
+        "athena:GetQueryExecution",
+        "athena:GetQueryResults",
+        "athena:GetQueryResultsStream",
+        "autoscaling:DescribeLaunchConfigurations",
+        "cloudformation:DescribeChangeSet",
+        "cloudformation:DescribeStackEvents",
+        "cloudformation:DescribeStacks",
+        "cloudformation:GetTemplate",
+        "cloudformation:ListExports",
+        "codebuild:BatchGetBuilds",
+        "codebuild:BatchGetProjects",
+        "codebuild:BatchGetReports",
+        "datapipeline:GetPipelineDefinition",
+        "dynamodb:BatchGetItem",
+        "dynamodb:GetItem",
+        "dynamodb:GetRecords",
+        "dynamodb:PartiQLSelect",
+        "dynamodb:Query",
+        "dynamodb:Scan",
+        "ec2:DescribeInstanceAttribute",
+        "ec2:DescribeLaunchTemplateVersions",
+        "ec2:DescribeSpotFleetRequests",
+        "ec2:DescribeSpotInstanceRequests",
+        "ec2:GetConsoleOutput",
+        "ec2:GetConsoleScreenshot",
+        "ec2:GetLaunchTemplateData",
+        "ec2:GetPasswordData",
+        "ecr:BatchGetImage",
+        "ecr:GetDownloadUrlForLayer",
+        "ecs:DescribeTaskDefinition",
+        "ecs:DescribeTasks",
+        "elasticbeanstalk:DescribeConfigurationSettings",
+        "glue:BatchGetJobs",
+        "glue:GetConnection",
+        "glue:GetConnections",
+        "glue:GetJob",
+        "glue:GetJobRun",
+        "glue:GetJobRuns",
+        "glue:GetJobs",
+        "kms:Decrypt",
+        "kms:ReEncryptFrom",
+        "lambda:GetFunction",
+        "lambda:GetFunctionConfiguration",
+        "lambda:GetLayerVersion",
+        "lambda:ListFunctions",
+        "lambda:ListVersionsByFunction",
+        "logs:FilterLogEvents",
+        "logs:GetLogEvents",
+        "logs:GetLogRecord",
+        "logs:GetQueryResults",
+        "logs:StartLiveTail",
+        "logs:StartQuery",
+        "logs:Unmask",
+        "rds-data:BatchExecuteStatement",
+        "rds-data:ExecuteSql",
+        "rds-data:ExecuteStatement",
+        "rds:DescribeDBClusterParameters",
+        "rds:DescribeDBLogFiles",
+        "rds:DescribeDBParameters",
+        "rds:DownloadCompleteDBLogFile",
+        "rds:DownloadDBLogFilePortion",
+        "s3:GetObject*",
+        "secretsmanager:BatchGetSecretValue",
+        "secretsmanager:GetSecretValue",
+        "sqs:ReceiveMessage",
+        "ssm:GetCommandInvocation",
+        "ssm:GetDocument",
+        "ssm:GetParameter*",
+        "ssm:ListCommandInvocations",
+        "ssm:ListCommands",
+        "states:DescribeExecution",
+        "states:DescribeStateMachine",
+        "states:DescribeStateMachineForExecution",
+        "states:GetExecutionHistory",
+      ],
+      flatten([
+        for s in jsondecode(aws_iam_role_policy.scan_read.policy).Statement : s.Action
+        if s.Effect == "Deny" && try(s.Resource == "*", false) && !can(s.Condition)
+      ])
+    )) == 0
+    error_message = "Data reads need an unconditional explicit deny across all resources."
+  }
+
+  assert {
+    condition = length([
+      for s in jsondecode(aws_iam_role_policy.scan_read.policy).Statement : s
+      if s.Effect == "Deny" && s.Action == ["apigateway:GET"] && try(s.NotResource == ["arn:aws:apigateway:*::/restapis"], false) && !can(s.Condition)
+    ]) == 1
+    error_message = "Deny API Gateway reads outside the REST API collection, including stages."
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for s in jsondecode(aws_iam_role_policy.scan_read.policy).Statement : [
+        for a in s.Action : !contains(["lambda:ListFunctions", "ec2:DescribeLaunchTemplateVersions", "budgets:DescribeBudgets"], a)
+      ] if s.Effect == "Allow"
+    ]))
+    error_message = "Keep the allow list limited to valid scan actions."
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy.scan_read.policy) <= 10240
+    error_message = "The inline policy exceeds the IAM role quota."
+  }
 }
