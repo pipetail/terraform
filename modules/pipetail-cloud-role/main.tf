@@ -1,12 +1,8 @@
 resource "aws_iam_role" "pipetail_cloud" {
-  #checkov:skip=CKV_AWS_61:Account-root principal is the documented cross-account pattern; the external ID condition below is what constrains it
+  #checkov:skip=CKV_AWS_61:The account principal lets ArnEquals match a recreated worker without pinning its old IAM principal ID
   name        = var.role_name
   description = "Read-only role pipetail.cloud assumes to inspect this account"
 
-  # The external ID is what stops a confused deputy: the portal assumes this role from a
-  # single shared AWS account, so without the condition any other tenant of that account
-  # could name this role ARN and read the account. It must be the value the portal minted
-  # for THIS connection — an ID copied from another connected account fails to assume.
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -17,6 +13,11 @@ resource "aws_iam_role" "pipetail_cloud" {
         }
         Action = "sts:AssumeRole"
         Condition = {
+          ArnEquals = {
+            "aws:PrincipalArn" = [
+              for name in var.portal_role_names : "arn:aws:iam::${var.portal_aws_account_id}:role/${name}"
+            ]
+          }
           StringEquals = {
             "sts:ExternalId" = var.external_id
           }
@@ -53,7 +54,6 @@ resource "aws_iam_role_policy" "scan_read" {
           # even though the compute-optimizer action itself is granted.
           "autoscaling:DescribeAutoScalingGroups",
           "backup:ListBackupPlans",
-          "budgets:DescribeBudgets",
           # DescribeBudgets is authorized against budgets:ViewBudget, not the
           # like-named action — granting only DescribeBudgets denies the call.
           "budgets:ViewBudget",
@@ -89,7 +89,6 @@ resource "aws_iam_role_policy" "scan_read" {
           "ec2:DescribeImages",
           "ec2:DescribeInstanceTypes",
           "ec2:DescribeInstances",
-          "ec2:DescribeLaunchTemplateVersions",
           "ec2:DescribeNatGateways",
           "ec2:DescribeNetworkAcls",
           "ec2:DescribeNetworkInterfaces",
@@ -136,9 +135,6 @@ resource "aws_iam_role_policy" "scan_read" {
           "kms:DescribeKey",
           "kms:GetKeyRotationStatus",
           "kms:ListKeys",
-          "lambda:ListFunctions",
-          # Same transitive enforcement for GetLambdaFunctionRecommendations as
-          # the autoscaling read above.
           "lambda:ListProvisionedConcurrencyConfigs",
           "lambda:ListTags",
           "logs:DescribeLogGroups",
@@ -167,16 +163,103 @@ resource "aws_iam_role_policy" "scan_read" {
         Resource = "*"
       },
       {
-        # API Gateway authorizes management reads by HTTP verb and resource path, so
-        # apigateway:GET on "*" would also return API key values from /apikeys. These two
-        # paths are GetRestApis and GetStages.
-        Sid    = "PipetailApiGatewayRead"
-        Effect = "Allow"
-        Action = ["apigateway:GET"]
-        Resource = [
-          "arn:aws:apigateway:*::/restapis",
-          "arn:aws:apigateway:*::/restapis/*/stages",
+        Sid      = "PipetailApiGatewayRead"
+        Effect   = "Allow"
+        Action   = ["apigateway:GET"]
+        Resource = ["arn:aws:apigateway:*::/restapis"]
+      },
+      {
+        Sid         = "DenyOtherApiPaths"
+        Effect      = "Deny"
+        Action      = ["apigateway:GET"]
+        NotResource = ["arn:aws:apigateway:*::/restapis"]
+      },
+      {
+        Sid    = "DenyDataReads"
+        Effect = "Deny"
+        Action = [
+          "amplify:GetApp",
+          "amplify:GetBranch",
+          "amplify:ListApps",
+          "amplify:ListBranches",
+          "apprunner:DescribeService",
+          "athena:BatchGetQueryExecution",
+          "athena:GetQueryExecution",
+          "athena:GetQueryResults",
+          "athena:GetQueryResultsStream",
+          "autoscaling:DescribeLaunchConfigurations",
+          "cloudformation:DescribeChangeSet",
+          "cloudformation:DescribeStackEvents",
+          "cloudformation:DescribeStacks",
+          "cloudformation:GetTemplate",
+          "cloudformation:ListExports",
+          "codebuild:BatchGetBuilds",
+          "codebuild:BatchGetProjects",
+          "codebuild:BatchGetReports",
+          "datapipeline:GetPipelineDefinition",
+          "dynamodb:BatchGetItem",
+          "dynamodb:GetItem",
+          "dynamodb:GetRecords",
+          "dynamodb:PartiQLSelect",
+          "dynamodb:Query",
+          "dynamodb:Scan",
+          "ec2:DescribeInstanceAttribute",
+          "ec2:DescribeLaunchTemplateVersions",
+          "ec2:DescribeSpotFleetRequests",
+          "ec2:DescribeSpotInstanceRequests",
+          "ec2:GetConsoleOutput",
+          "ec2:GetConsoleScreenshot",
+          "ec2:GetLaunchTemplateData",
+          "ec2:GetPasswordData",
+          "ecr:BatchGetImage",
+          "ecr:GetDownloadUrlForLayer",
+          "ecs:DescribeTaskDefinition",
+          "ecs:DescribeTasks",
+          "elasticbeanstalk:DescribeConfigurationSettings",
+          "glue:BatchGetJobs",
+          "glue:GetConnection",
+          "glue:GetConnections",
+          "glue:GetJob",
+          "glue:GetJobRun",
+          "glue:GetJobRuns",
+          "glue:GetJobs",
+          "kms:Decrypt",
+          "kms:ReEncryptFrom",
+          "lambda:GetFunction",
+          "lambda:GetFunctionConfiguration",
+          "lambda:GetLayerVersion",
+          "lambda:ListFunctions",
+          "lambda:ListVersionsByFunction",
+          "logs:FilterLogEvents",
+          "logs:GetLogEvents",
+          "logs:GetLogRecord",
+          "logs:GetQueryResults",
+          "logs:StartLiveTail",
+          "logs:StartQuery",
+          "logs:Unmask",
+          "rds-data:BatchExecuteStatement",
+          "rds-data:ExecuteSql",
+          "rds-data:ExecuteStatement",
+          "rds:DescribeDBClusterParameters",
+          "rds:DescribeDBLogFiles",
+          "rds:DescribeDBParameters",
+          "rds:DownloadCompleteDBLogFile",
+          "rds:DownloadDBLogFilePortion",
+          "s3:GetObject*",
+          "secretsmanager:BatchGetSecretValue",
+          "secretsmanager:GetSecretValue",
+          "sqs:ReceiveMessage",
+          "ssm:GetCommandInvocation",
+          "ssm:GetDocument",
+          "ssm:GetParameter*",
+          "ssm:ListCommandInvocations",
+          "ssm:ListCommands",
+          "states:DescribeExecution",
+          "states:DescribeStateMachine",
+          "states:DescribeStateMachineForExecution",
+          "states:GetExecutionHistory",
         ]
+        Resource = "*"
       }
     ]
   })

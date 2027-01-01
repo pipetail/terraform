@@ -32,6 +32,23 @@ access only.
 Remove references to the `set_key_command` output. For each new connection,
 follow the module README to set the ingest key outside Terraform.
 
+## pipetail-cloud-role v3
+
+Upgrade the scanner before changing the module ref. The trust policy requires
+the existing external ID and an exact match with one of the portal role ARNs.
+If the portal uses custom role names, set `portal_role_names` to the complete
+list before upgrading. Keep `role_name` unchanged. Terraform updates the trust
+policy and inline policy in place.
+
+The role explicitly denies reads of Secrets Manager secret values, S3 object contents,
+CloudWatch Logs event contents, Lambda function configuration, EC2 launch template data
+and API Gateway stage variables. The scan still reads inventory, findings, DNS records,
+tags and cost data.
+
+Compute Optimizer no longer returns Lambda recommendations through this role.
+[GetLambdaFunctionRecommendations](https://docs.aws.amazon.com/service-authorization/latest/reference/list_compute-optimizer.html#list_compute-optimizer-operation-GetLambdaFunctionRecommendations)
+requires `lambda:ListFunctions`, which the role explicitly denies.
+
 ## pipetail-cloud-role v2
 
 Remove the `alerting_log_group` argument. The role no longer grants
